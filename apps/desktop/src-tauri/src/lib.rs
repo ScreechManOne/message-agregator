@@ -31,7 +31,7 @@ fn hotkey() -> Shortcut {
 
 fn build_core() -> Core {
     let mut core = Core::new();
-    core.register(Box::new(connector_email::EmailConnector));
+    core.register(Box::new(connector_email::EmailConnector::default()));
     core.register(Box::new(connector_vk::VkConnector));
     core.register(Box::new(connector_max::MaxConnector));
     core

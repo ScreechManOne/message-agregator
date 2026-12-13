@@ -1,0 +1,8 @@
+Message-ID: <m4@example.org>
+From: news@example.org
+To: me@example.com
+Subject: Only html
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>Hello <i>world</i></p>
