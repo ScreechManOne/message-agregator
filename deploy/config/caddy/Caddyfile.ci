@@ -1,0 +1,14 @@
+# Plain HTTP variant for CI and local tests (used by docker-compose.ci.yml).
+{
+	auto_https off
+}
+
+:80 {
+	@matrix path /_matrix/* /_tuwunel/*
+	handle @matrix {
+		reverse_proxy tuwunel:6167
+	}
+	handle {
+		respond "Most server" 200
+	}
+}

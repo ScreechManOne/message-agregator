@@ -1,0 +1,42 @@
+# mautrix-discord config. This bridge still uses the legacy config layout (not bridgev2):
+# the database sits under appservice, the rest under bridge. Rendered once by setup.sh;
+# the bridge fills in the remaining defaults itself on first start.
+homeserver:
+    address: http://tuwunel:6167
+    domain: @@MATRIX_DOMAIN@@
+    software: standard
+
+appservice:
+    address: http://mautrix-discord:29334
+    hostname: 0.0.0.0
+    port: 29334
+    database:
+        type: postgres
+        uri: postgres://mautrix_discord:@@PG_DISCORD_PASSWORD@@@postgres/mautrix_discord?sslmode=disable
+    id: discord
+    bot:
+        username: discordbot
+        displayname: Discord bridge bot
+    as_token: "@@DISCORD_AS_TOKEN@@"
+    hs_token: "@@DISCORD_HS_TOKEN@@"
+
+bridge:
+    username_template: discord_{{.}}
+    command_prefix: '!discord'
+    encryption:
+        allow: false
+        default: false
+        require: false
+    provisioning:
+        prefix: /_matrix/provision
+        shared_secret: "@@DISCORD_PROVISIONING_SECRET@@"
+    permissions:
+        "*": relay
+        "@@MATRIX_DOMAIN@@": user
+        "@@@BRIDGE_ADMIN_USER@@:@@MATRIX_DOMAIN@@": admin
+
+logging:
+    min_level: info
+    writers:
+        - type: stdout
+          format: pretty-colored

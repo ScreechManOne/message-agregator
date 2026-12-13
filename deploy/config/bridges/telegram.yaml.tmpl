@@ -1,0 +1,47 @@
+# mautrix-telegram (bridgev2) config. Rendered once by setup.sh; the bridge fills in the remaining
+# defaults itself on first start. Edit data/mautrix-telegram/config.yaml for further changes.
+bridge:
+    command_prefix: '!tg'
+    permissions:
+        "*": relay
+        "@@MATRIX_DOMAIN@@": user
+        "@@@BRIDGE_ADMIN_USER@@:@@MATRIX_DOMAIN@@": admin
+
+homeserver:
+    address: http://tuwunel:6167
+    domain: @@MATRIX_DOMAIN@@
+    software: standard
+
+appservice:
+    address: http://mautrix-telegram:29317
+    hostname: 0.0.0.0
+    port: 29317
+    id: telegram
+    bot:
+        username: telegrambot
+        displayname: Telegram bridge bot
+    as_token: "@@TELEGRAM_AS_TOKEN@@"
+    hs_token: "@@TELEGRAM_HS_TOKEN@@"
+    username_template: telegram_{{.}}
+
+database:
+    type: postgres
+    uri: postgres://mautrix_telegram:@@PG_TELEGRAM_PASSWORD@@@postgres/mautrix_telegram?sslmode=disable
+
+provisioning:
+    shared_secret: "@@TELEGRAM_PROVISIONING_SECRET@@"
+
+encryption:
+    allow: false
+    default: false
+    require: false
+
+logging:
+    min_level: info
+    writers:
+        - type: stdout
+          format: pretty-colored
+
+network:
+    api_id: @@TELEGRAM_API_ID@@
+    api_hash: "@@TELEGRAM_API_HASH@@"
