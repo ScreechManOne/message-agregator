@@ -111,8 +111,7 @@ mod tests {
             assert_eq!(px.len(), (SIZE * SIZE * 4) as usize);
             assert_eq!(&px[0..4], &CLEAR, "corner must be transparent");
             let mut has_ink = false;
-            for chunk in px.chunks_exact(4) {
-                let c = [chunk[0], chunk[1], chunk[2], chunk[3]];
+            for &c in px.as_chunks::<4>().0 {
                 assert!(c == ACCENT || c == INK || c == CLEAR);
                 has_ink |= c == INK;
             }
