@@ -1,0 +1,1 @@
+{"login_id":"proc-2","type":"cookies","step_id":"fi.mau.slack.cookies","instructions":"Log in to Slack","cookies":{"url":"https://app.slack.com/","user_agent":"Mozilla/5.0","fields":[{"id":"token","required":true,"sources":[{"type":"cookie","name":"d","cookie_domain":"slack.com"}]}]}}
