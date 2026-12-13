@@ -1,0 +1,50 @@
+name: Email connector integration
+
+on:
+  pull_request:
+    paths:
+      - "crates/connector-email/**"
+      - ".github/workflows/email-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/connector-email/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  greenmail:
+    name: IMAP IDLE and SMTP against GreenMail
+    runs-on: ubuntu-latest
+    services:
+      greenmail:
+        image: greenmail/standalone:2.1.18
+        env:
+          GREENMAIL_OPTS: >-
+            -Dgreenmail.setup.test.all
+            -Dgreenmail.hostname=0.0.0.0
+            -Dgreenmail.users=user1:pw1@example.com,user2:pw2@example.com
+        ports:
+          - 3025:3025
+          - 3143:3143
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Wait for GreenMail
+        run: |
+          for i in $(seq 1 60); do
+            (echo > /dev/tcp/127.0.0.1/3143) 2>/dev/null && (echo > /dev/tcp/127.0.0.1/3025) 2>/dev/null && exit 0
+            sleep 1
+          done
+          echo "GreenMail did not start" >&2
+          exit 1
+      - name: Test
+        env:
+          GREENMAIL_HOST: 127.0.0.1
+        run: cargo test -p connector-email --locked -- --nocapture

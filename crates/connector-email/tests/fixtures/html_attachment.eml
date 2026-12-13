@@ -1,0 +1,27 @@
+Message-ID: <m3@example.org>
+From: Shop <shop@example.org>
+To: me@example.com
+Subject: Your invoice
+Date: Thu, 12 Mar 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+Invoice attached.
+--alt
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Invoice <b>attached</b>.</p></body></html>
+--alt--
+--outer
+Content-Type: application/pdf; name="invoice.pdf"
+Content-Disposition: attachment; filename="invoice.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--outer--
