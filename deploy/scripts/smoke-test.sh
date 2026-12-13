@@ -52,9 +52,9 @@ done
 
 # 4. Network exposure.
 # Production file only (the CI override drops the ports).
-published="$(docker compose config --format json | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | join(",")')"
+published="$(COMPOSE_FILE=docker-compose.yml docker compose config --format json | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | join(",")')"
 [ "$published" = "caddy" ] && ok "only caddy publishes ports ($published)" || bad "published ports: $published"
-caddy_ports="$(docker compose config --format json | jq -r '[.services.caddy.ports[].published] | join(",")')"
+caddy_ports="$(COMPOSE_FILE=docker-compose.yml docker compose config --format json | jq -r '[.services.caddy.ports[].published] | join(",")')"
 [ "$caddy_ports" = "443" ] && ok "caddy publishes only 443" || bad "caddy ports: $caddy_ports"
 [ "$(docker network inspect most_backend --format '{{.Internal}}')" = true ] && ok "backend network is internal" || bad "backend network is not internal"
 
