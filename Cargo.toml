@@ -1,0 +1,45 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "AGPL-3.0-only"
+repository = "https://github.com/ScreechManOne/message-agregator"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+most-types = { path = "crates/most-types" }
+most-connector = { path = "crates/most-connector" }
+most-analytics = { path = "crates/most-analytics" }
+most-core = { path = "crates/most-core" }
+connector-email = { path = "crates/connector-email" }
+connector-max = { path = "crates/connector-max" }
+connector-vk = { path = "crates/connector-vk" }
+
+# External crates (permissive licenses only, see CONTRIBUTING.md)
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tower = { version = "0.5", features = ["util"] }
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
