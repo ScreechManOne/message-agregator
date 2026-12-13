@@ -29,10 +29,12 @@
 ## Стек и соглашения
 - Rust (Cargo workspace), Tauri 2, matrix-rust-sdk, Tuwunel, axum + tokio + sqlx; интерфейс на SolidJS + TypeScript.
 - Структура монорепозитория: раздел 10.1 концепции (`crates/`, `apps/desktop/`, `deploy/`, `design/`, `docs/`).
-- Перед коммитом Rust-кода: `cargo fmt --all`, `cargo clippy --workspace -- -D warnings`, `cargo test --workspace`.
+- **Не компилировать на компьютере автора** (слабое железо) и не ставить туда тяжёлые инструменты сборки (VS Build Tools и т. п.).
+  Сборка, `cargo clippy`, тесты и `setup.exe` идут в GitHub Actions на `windows-latest`. Локально допустим только лёгкий `cargo fmt`, если он уже установлен.
 - Вся логика в Rust, интерфейс тонкий и вызывает команды Tauri.
 
 ## Сборка для Windows (после MVP, не раньше)
 - Установщик `setup.exe` (NSIS), который ставит программу **`Agregator.exe`**.
 - В `tauri.conf.json`: `productName: "Agregator"`, `mainBinaryName: "Agregator"`.
-- Сборка: `cargo tauri build --bundles nsis`. Подробно: раздел 5.1.1 концепции.
+- Сборка: `cargo tauri build --bundles nsis` в workflow `build-windows.yml` (tauri-action, `windows-latest`);
+  автор скачивает `setup.exe` из артефактов запуска. Подробно: разделы 5.1.1 и 5.1.2 концепции.
