@@ -1,0 +1,220 @@
+import {
+  batch,
+  createContext,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  useContext,
+  type JSX,
+} from "solid-js";
+import type {
+  AccountId,
+  ConnectedAccount,
+  Conversation,
+  ConversationId,
+  CoreEvent,
+  Folder,
+  Message,
+  ServiceKind,
+} from "./bindings/types";
+import type { CoreClient } from "./core/client";
+
+export type Space = "inbox" | "requests" | "analytics" | "settings";
+export type ThemeChoice = "system" | "light" | "dark";
+
+const load = (k: string, d: string) => localStorage.getItem(k) ?? d;
+
+function createAppStore(core: CoreClient) {
+  const [onboarded, setOnboarded] = createSignal(load("most.onboarded", "") === "1");
+  const [accounts, setAccounts] = createSignal<ConnectedAccount[]>([]);
+  const [conversations, setConversations] = createSignal<Conversation[]>([]);
+  const [folders, setFolders] = createSignal<Folder[]>([]);
+  const [space, setSpace] = createSignal<Space>("inbox");
+  const [serviceFilter, setServiceFilter] = createSignal<ServiceKind | null>(null);
+  const [folderFilter, setFolderFilter] = createSignal<string>("inbox");
+  const [unreadOnly, setUnreadOnly] = createSignal(false);
+  const [selectedId, setSelectedId] = createSignal<ConversationId | null>(null);
+  const [messages, setMessages] = createSignal<Message[]>([]);
+  const [loadingList, setLoadingList] = createSignal(true);
+  const [loadingChat, setLoadingChat] = createSignal(false);
+  const [replyTo, setReplyTo] = createSignal<Message | null>(null);
+  const [showProfile, setShowProfile] = createSignal(load("most.profile", "1") === "1");
+  const [paletteOpen, setPaletteOpen] = createSignal(false);
+  const [wizardOpen, setWizardOpen] = createSignal(false);
+  const [toast, setToast] = createSignal<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [theme, setThemeSignal] = createSignal<ThemeChoice>(load("most.theme", "system") as ThemeChoice);
+  const [listWidth, setListWidth] = createSignal(Number(load("most.listWidth", "320")));
+  const [panelWidth, setPanelWidth] = createSignal(Number(load("most.panelWidth", "280")));
+  const [viewport, setViewport] = createSignal(window.innerWidth);
+  // Local-only state until the core gets commands for it.
+  const [archived, setArchived] = createSignal<Set<ConversationId>>(new Set());
+  const [snoozed, setSnoozed] = createSignal<Set<ConversationId>>(new Set());
+  const [pinOverride, setPinOverride] = createSignal<Map<ConversationId, boolean>>(new Map());
+  const [accepted, setAccepted] = createSignal<Set<ConversationId>>(new Set());
+  const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
+
+  const onResize = () => setViewport(window.innerWidth);
+  window.addEventListener("resize", onResize);
+  onCleanup(() => window.removeEventListener("resize", onResize));
+
+  const accountById = (id: AccountId) => accounts().find((a) => a.id === id);
+  /** Several accounts of one service need a label next to the badge. */
+  const needsAccountLabel = (service: ServiceKind) =>
+    accounts().filter((a) => a.service === service).length > 1;
+
+  const isPinned = (c: Conversation) => pinOverride().get(c.id) ?? c.pinned;
+  const isRequest = (c: Conversation) => c.is_request && !accepted().has(c.id);
+
+  const visible = createMemo(() => {
+    const sp = space();
+    return conversations()
+      .filter((c) => {
+        if (archived().has(c.id) || snoozed().has(c.id)) return false;
+        if (sp === "requests") return isRequest(c);
+        if (isRequest(c)) return false;
+        if (serviceFilter() && c.service !== serviceFilter()) return false;
+        const f = folderFilter();
+        if (f !== "inbox" && !c.folders.includes(f)) return false;
+        if (unreadOnly() && c.unread_count === 0) return false;
+        return true;
+      })
+      // eslint-disable-next-line solid/reactivity
+      .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || b.last_activity - a.last_activity);
+  });
+
+  const requestCount = createMemo(() => conversations().filter((c) => isRequest(c)).length);
+  const selected = createMemo(() => conversations().find((c) => c.id === selectedId()) ?? null);
+
+  async function refreshConversations() {
+    const list = await core.listConversations({ unread_only: false });
+    batch(() => {
+      setConversations(list);
+      setLoadingList(false);
+    });
+  }
+
+  async function refreshAccounts() {
+    setAccounts(await core.listAccounts());
+  }
+
+  async function init() {
+    const [, f] = await Promise.all([refreshAccounts(), core.listFolders(), refreshConversations()]).then(
+      (r) => [r[0], r[1]] as const,
+    );
+    setFolders(f);
+  }
+
+  async function select(id: ConversationId | null) {
+    batch(() => {
+      setSelectedId(id);
+      setReplyTo(null);
+      setMessages([]);
+      setMobileChatOpen(id !== null);
+    });
+    if (!id) return;
+    setLoadingChat(true);
+    const page = await core.getTimeline(id, null, 50);
+    if (selectedId() !== id) return;
+    batch(() => {
+      setMessages(page.messages);
+      setLoadingChat(false);
+    });
+    const last = page.messages[page.messages.length - 1];
+    const conv = conversations().find((c) => c.id === id);
+    if (last && conv && conv.unread_count > 0 && !conv.is_request) {
+      await core.markRead(id, last.id);
+      setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c)));
+    }
+  }
+
+  function onEvent(e: CoreEvent) {
+    switch (e.type) {
+      case "conversation_updated":
+        setConversations((cs) =>
+          cs.some((c) => c.id === e.conversation.id)
+            ? cs.map((c) => (c.id === e.conversation.id ? e.conversation : c))
+            : [e.conversation, ...cs],
+        );
+        break;
+      case "message_received":
+        if (e.message.conversation === selectedId()) setMessages((ms) => [...ms, e.message]);
+        break;
+      case "message_status_changed":
+        if (e.conversation === selectedId())
+          setMessages((ms) => ms.map((m) => (m.id === e.message ? { ...m, status: e.status } : m)));
+        break;
+      case "account_state_changed":
+        setAccounts((as) => as.map((a) => (a.id === e.account ? { ...a, state: e.state } : a)));
+        break;
+      default:
+        break;
+    }
+  }
+  // eslint-disable-next-line solid/reactivity
+  const off = core.subscribe(onEvent);
+  onCleanup(off);
+
+  function flash(kind: "ok" | "error", text: string) {
+    setToast({ kind, text });
+    setTimeout(() => setToast(null), 3500);
+  }
+
+  function setTheme(v: ThemeChoice) {
+    localStorage.setItem("most.theme", v);
+    setThemeSignal(v);
+  }
+  createEffect(() => {
+    const root = document.documentElement;
+    if (theme() === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", theme());
+  });
+  createEffect(() => localStorage.setItem("most.listWidth", String(listWidth())));
+  createEffect(() => localStorage.setItem("most.panelWidth", String(panelWidth())));
+  createEffect(() => localStorage.setItem("most.profile", showProfile() ? "1" : "0"));
+
+  function finishOnboarding() {
+    localStorage.setItem("most.onboarded", "1");
+    setOnboarded(true);
+  }
+
+  const toggleIn = <T,>(set: (f: (s: Set<T>) => Set<T>) => void, v: T) =>
+    set((s) => new Set(s).add(v));
+
+  return {
+    core, onboarded, finishOnboarding,
+    accounts, refreshAccounts, accountById, needsAccountLabel,
+    conversations, folders, visible, requestCount, selected, selectedId, select,
+    space, setSpace, serviceFilter, setServiceFilter, folderFilter, setFolderFilter,
+    unreadOnly, setUnreadOnly,
+    messages, setMessages, loadingList, loadingChat, replyTo, setReplyTo,
+    showProfile, setShowProfile, paletteOpen, setPaletteOpen, wizardOpen, setWizardOpen,
+    toast, flash, theme, setTheme,
+    listWidth, setListWidth, panelWidth, setPanelWidth, viewport,
+    mobileChatOpen, setMobileChatOpen,
+    isPinned, isRequest, init, refreshConversations,
+    archive: (id: ConversationId) => { toggleIn(setArchived, id); if (selectedId() === id) void select(null); },
+    snooze: (id: ConversationId) => { toggleIn(setSnoozed, id); if (selectedId() === id) void select(null); },
+    togglePin: (c: Conversation) => setPinOverride((m) => new Map(m).set(c.id, !isPinned(c))),
+    accept: (id: ConversationId) => toggleIn(setAccepted, id),
+    ignore: (id: ConversationId) => { toggleIn(setArchived, id); if (selectedId() === id) void select(null); },
+    markConversationRead: (id: ConversationId) =>
+      setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c))),
+  };
+}
+
+export type AppStore = ReturnType<typeof createAppStore>;
+const Ctx = createContext<AppStore>();
+
+export function StoreProvider(props: { core: CoreClient; children: JSX.Element }) {
+  // eslint-disable-next-line solid/reactivity
+  const store = createAppStore(props.core);
+  void store.init();
+  return <Ctx.Provider value={store}>{props.children}</Ctx.Provider>;
+}
+
+export function useStore(): AppStore {
+  const s = useContext(Ctx);
+  if (!s) throw new Error("StoreProvider is missing");
+  return s;
+}

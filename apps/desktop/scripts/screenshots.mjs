@@ -1,0 +1,90 @@
+// Takes screenshots of the key screens (mock data, no Tauri) in light and dark themes.
+// Usage: node scripts/screenshots.mjs <base-url> <output-dir>
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+
+const base = process.argv[2] ?? "http://localhost:4173/";
+const out = process.argv[3] ?? "screenshots";
+mkdirSync(out, { recursive: true });
+
+const open = (title) => async (p) => {
+  await p.getByText(title, { exact: true }).first().click();
+  await p.waitForTimeout(400);
+};
+const screens = [
+  { name: "01-chat", run: open("Анна Смирнова") },
+  {
+    name: "02-email",
+    run: async (p) => {
+      await open("Договор и акт за ноябрь")(p);
+      await p.getByText("Показать как письмо").click();
+    },
+  },
+  {
+    name: "03-channel-switch",
+    run: async (p) => {
+      await open("Договор и акт за ноябрь")(p);
+      await p.getByLabel(/Канал отправки/).click();
+    },
+  },
+  { name: "04-wizard-services", run: (p) => p.getByLabel("Добавить аккаунт").click() },
+  {
+    name: "05-wizard-qr",
+    run: async (p) => {
+      await p.getByLabel("Добавить аккаунт").click();
+      await p.locator('button.service-card[data-service="whatsapp"]').click();
+      await p.waitForTimeout(500);
+    },
+  },
+  {
+    name: "06-requests",
+    run: async (p) => {
+      await p.getByLabel("Запросы").first().click();
+      await open("Неизвестный")(p);
+    },
+  },
+  { name: "07-analytics", run: (p) => p.getByLabel("Аналитика").first().click() },
+  { name: "08-settings", run: (p) => p.getByLabel("Настройки").first().click() },
+  {
+    name: "09-palette",
+    run: async (p) => {
+      await p.keyboard.press("Control+k");
+      await p.keyboard.type("договор");
+      await p.waitForTimeout(400);
+    },
+  },
+  { name: "10-min-size", size: { width: 960, height: 600 }, run: open("Анна Смирнова") },
+  { name: "11-onboarding", onboarded: false },
+];
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+for (const theme of ["light", "dark"]) {
+  for (const s of screens) {
+    const ctx = await browser.newContext({
+      viewport: s.size ?? { width: 1440, height: 900 },
+      colorScheme: theme,
+    });
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => {
+      throw e;
+    });
+    await page.addInitScript(
+      ([onboarded]) => {
+        try {
+          localStorage.setItem("most.locale", "ru");
+          if (onboarded) localStorage.setItem("most.onboarded", "1");
+        } catch {
+          // sandboxed frames have no storage
+        }
+      },
+      [s.onboarded !== false],
+    );
+    await page.goto(base);
+    await page.waitForTimeout(600);
+    await s.run?.(page);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${out}/${theme}-${s.name}.png` });
+    await ctx.close();
+  }
+}
+await browser.close();
