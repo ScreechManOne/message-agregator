@@ -1,6 +1,6 @@
 [package]
 name = "connector-email"
-description = "Email connector for Most (IMAP/SMTP, stub)"
+description = "Email connector for Most (IMAP IDLE, SMTP, OAuth)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,12 +9,28 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 async-trait.workspace = true
+base64 = "0.23.1"
+futures = "0.3.34"
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-native-certs", "aws-lc-rs", "hostname"] }
+mail-parser = "0.11.9"
+most-analytics.workspace = true
 most-connector.workspace = true
 most-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "sync", "time", "io-util", "fs"] }
+tokio-rustls = "0.26.6"
+tracing = "0.1.44"
+url = "2.5.9"
+webpki-roots = "1.0.12"
 
 [dev-dependencies]
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "fmt", "std"] }
 
 [lints]
 workspace = true

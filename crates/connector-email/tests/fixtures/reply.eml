@@ -1,0 +1,10 @@
+Message-ID: <m2@example.org>
+In-Reply-To: <m1@example.org>
+References: <root@example.org> <m1@example.org>
+From: Bob <bob@example.org>
+To: Anna <anna@example.org>, carol@example.org
+Cc: dave@example.org
+Subject: Re: Hello
+Date: Wed, 11 Mar 2026 09:30:00 +0000
+
+Sure.
