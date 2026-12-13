@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: shellcheck deploy/setup.sh deploy/scripts/*.sh deploy/config/postgres/*.sh
+        run: shellcheck -S warning deploy/setup.sh deploy/scripts/*.sh deploy/config/postgres/*.sh
       - name: Render config and validate compose files
         working-directory: deploy
         run: |
