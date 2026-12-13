@@ -1,0 +1,27 @@
+[package]
+name = "most-core"
+description = "Most client core: API contract for the shell, sync, cache and search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+most-analytics.workspace = true
+most-connector.workspace = true
+most-types.workspace = true
+serde.workspace = true
+specta.workspace = true
+specta-serde.workspace = true
+specta-typescript.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
