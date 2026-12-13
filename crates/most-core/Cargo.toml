@@ -23,6 +23,7 @@ serde_json.workspace = true
 specta.workspace = true
 specta-serde.workspace = true
 specta-typescript.workspace = true
+tantivy = { version = "0.25", default-features = false, features = ["mmap"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["time", "io-util"] }
 tracing = "0.1.44"

@@ -1,0 +1,9 @@
+{"network":{"displayname":"Telegram","beeper_bridge_type":"telegram"},"login_flows":[{"name":"QR","description":"","id":"qr"}],"homeserver":"example.org","bridge_bot":"@telegrambot:example.org","command_prefix":"!tg","management_room":"!mgmt:example.org","logins":[
+{"id":"1","name":"a","state":{"state_event":"CONNECTED"}},
+{"id":"2","name":"b","state":{"state_event":"CONNECTING"}},
+{"id":"3","name":"c","state":{"state_event":"BACKFILLING"}},
+{"id":"4","name":"d","state":{"state_event":"TRANSIENT_DISCONNECT","error":"tg-network-error"}},
+{"id":"5","name":"e","state":{"state_event":"BAD_CREDENTIALS","error":"tg-auth-key-unregistered"}},
+{"id":"6","name":"f","state":{"state_event":"LOGGED_OUT"}},
+{"id":"7","name":"g","state":{"state_event":"UNKNOWN_ERROR","error":"boom"}},
+{"id":"8","name":"h","state":{"state_event":"SOMETHING_NEW"}}]}
