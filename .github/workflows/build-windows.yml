@@ -107,7 +107,7 @@ jobs:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
           releaseName: Agregator ${{ github.ref_name }}
-          releaseBody: Установщик Windows: Agregator-setup.exe. Установленные копии обновятся сами.
+          releaseBody: "Установщик для Windows (Agregator-setup.exe). Установленные копии обновятся сами."
           releaseDraft: false
           prerelease: false
           uploadUpdaterJson: true
