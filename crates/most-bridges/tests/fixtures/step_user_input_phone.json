@@ -1,0 +1,1 @@
+{"login_id":"proc-1","type":"user_input","step_id":"fi.mau.telegram.enter_phone","instructions":"Enter your phone number","user_input":{"fields":[{"type":"phone_number","id":"phone","name":"Phone number","description":"With country code","pattern":"^\\+\\d+$"}]}}
