@@ -1,0 +1,15 @@
+# Appservice registration for @@NAME@@. Rendered by setup.sh, read by Tuwunel and the bridge.
+id: @@NAME@@
+url: http://mautrix-@@NAME@@:@@PORT@@
+as_token: "@@AS_TOKEN@@"
+hs_token: "@@HS_TOKEN@@"
+sender_localpart: @@NAME@@bot
+rate_limited: false
+namespaces:
+  users:
+    - regex: '^@@@NAME@@bot:@@DOMAIN_RE@@$'
+      exclusive: true
+    - regex: '^@@@NAME@@_.*:@@DOMAIN_RE@@$'
+      exclusive: true
+de.sorunome.msc2409.push_ephemeral: true
+receive_ephemeral: true

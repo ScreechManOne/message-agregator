@@ -1,0 +1,27 @@
+{
+	# Port 80 is not published: certificates come through TLS-ALPN on 443.
+	auto_https disable_redirects
+}
+
+{$CADDY_SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Matrix client API and Tuwunel service endpoints.
+	@matrix path /_matrix/* /_tuwunel/*
+	handle @matrix {
+		reverse_proxy tuwunel:6167 {
+			flush_interval -1
+		}
+	}
+
+	# Delegation for clients that look for the homeserver by domain.
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver":{"base_url":"https://{$CADDY_SITE_ADDRESS}"}}`
+	}
+
+	handle {
+		respond "Most server" 200
+	}
+}

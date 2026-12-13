@@ -5,7 +5,11 @@
 //! are computed from events through [`MetricsQuery`]. Both have stub implementations for now;
 //! the dashboard comes later.
 //!
-//! The production sink (`PgEventSink`, table `events`) lives in `most-api`.
+//! The production sink is `pg::PgEventSink` (feature `postgres`, table `events`, whose
+//! migration lives in `most-api`).
+
+#[cfg(feature = "postgres")]
+pub mod pg;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
