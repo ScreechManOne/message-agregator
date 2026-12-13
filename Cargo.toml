@@ -5,7 +5,7 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 license = "AGPL-3.0-only"
 repository = "https://github.com/ScreechManOne/message-agregator"
 publish = false
@@ -25,7 +25,11 @@ axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+async-trait = "0.1"
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+specta-serde = "=0.0.16"
+specta-typescript = "=0.0.16"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
 tower = { version = "0.5", features = ["util"] }
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }

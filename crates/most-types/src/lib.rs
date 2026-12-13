@@ -1,101 +1,62 @@
-//! Shared types used by the Most client, server and connectors.
+//! Shared data model of Most.
 //!
-//! Keep this crate free of heavy dependencies: it is compiled into every
-//! other crate, including future web (WASM) and mobile builds.
+//! Plain data only: no logic, no I/O. Every public type derives `serde` (wire format) and
+//! `specta::Type` (TypeScript bindings generated into `apps/desktop/ui/src/bindings/`).
+//! Changes here are contract changes and go through a separate PR marked `contract:`.
 
-use serde::{Deserialize, Serialize};
+mod account;
+mod contact;
+mod conversation;
+mod ids;
+mod message;
+mod search;
+mod service;
 
-/// A messaging service that Most can connect to.
-///
-/// Business channels (see [`ServiceKind::is_business`]) are only available
-/// on the paid "Business" plan; the check itself lives in `most-api`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ServiceKind {
-    // Personal services (free plan).
-    Email,
-    Telegram,
-    WhatsApp,
-    Instagram,
-    Discord,
-    Vk,
-    Signal,
-    Max,
-    GoogleMessages,
-    // Business channels (paid plan).
-    WhatsAppBusiness,
-    MetaBusiness,
-    Slack,
-    MicrosoftTeams,
-    SharedInbox,
-    MaxBusiness,
-}
+pub use account::*;
+pub use contact::*;
+pub use conversation::*;
+pub use ids::*;
+pub use message::*;
+pub use search::*;
+pub use service::*;
 
-impl ServiceKind {
-    /// Every known service, in display order.
-    pub const ALL: [Self; 15] = [
-        Self::Email,
-        Self::Telegram,
-        Self::WhatsApp,
-        Self::Instagram,
-        Self::Discord,
-        Self::Vk,
-        Self::Signal,
-        Self::Max,
-        Self::GoogleMessages,
-        Self::WhatsAppBusiness,
-        Self::MetaBusiness,
-        Self::Slack,
-        Self::MicrosoftTeams,
-        Self::SharedInbox,
-        Self::MaxBusiness,
-    ];
-
-    /// Whether this is a channel companies use, which belongs to the paid plan.
-    pub const fn is_business(self) -> bool {
-        matches!(
-            self,
-            Self::WhatsAppBusiness
-                | Self::MetaBusiness
-                | Self::Slack
-                | Self::MicrosoftTeams
-                | Self::SharedInbox
-                | Self::MaxBusiness
-        )
-    }
-}
-
-/// Standard connection states shared by every connector (concept, section 4.9).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum ConnectionState {
-    Connected,
-    Connecting,
-    TransientDisconnect,
-    BadCredentials,
-    UnknownError,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn connection_state_uses_contract_names() {
-        let json = serde_json::to_string(&ConnectionState::TransientDisconnect).unwrap();
-        assert_eq!(json, "\"TRANSIENT_DISCONNECT\"");
-    }
-
-    #[test]
-    fn personal_services_are_not_business() {
-        for service in [
-            ServiceKind::Telegram,
-            ServiceKind::WhatsApp,
-            ServiceKind::Email,
-        ] {
-            assert!(!service.is_business(), "{service:?}");
-        }
-        assert!(ServiceKind::Slack.is_business());
-    }
+/// Registers every public type of this crate in a specta [`Types`](specta::Types) collection.
+pub fn register_types(types: specta::Types) -> specta::Types {
+    types
+        .register::<ConversationId>()
+        .register::<MessageId>()
+        .register::<AccountId>()
+        .register::<ContactId>()
+        .register::<UserId>()
+        .register::<MediaId>()
+        .register::<FolderId>()
+        .register::<TimestampMs>()
+        .register::<ServiceKind>()
+        .register::<ConnectionState>()
+        .register::<ConnectedAccount>()
+        .register::<ConversationKind>()
+        .register::<Conversation>()
+        .register::<ConversationFilter>()
+        .register::<DeliveryStatus>()
+        .register::<Participant>()
+        .register::<NoticeKind>()
+        .register::<Attachment>()
+        .register::<EmailAddress>()
+        .register::<MessageBody>()
+        .register::<Reaction>()
+        .register::<Message>()
+        .register::<OutgoingBody>()
+        .register::<AttachmentUpload>()
+        .register::<OutgoingMessage>()
+        .register::<TimelinePage>()
+        .register::<Identity>()
+        .register::<Contact>()
+        .register::<MergeSuggestion>()
+        .register::<SearchQuery>()
+        .register::<SearchHit>()
+        .register::<RuleCondition>()
+        .register::<FolderRule>()
+        .register::<Folder>()
+        .register::<ExportFormat>()
+        .register::<ExportResult>()
 }

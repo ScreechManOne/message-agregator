@@ -1,29 +1,19 @@
-//! Email connector (IMAP IDLE + SMTP). Stub: describes the contract only.
+//! Email connector (IMAP IDLE + SMTP). Stub: describes the contract only; the real implementation comes in its own package.
 
-use most_connector::{Capabilities, ConnectionState, Connector, FieldKind, LoginStep, ServiceKind};
+use async_trait::async_trait;
+use most_connector::{
+    AccountId, Capabilities, ConnectionState, Connector, ConnectorError, Field, FieldKind, FlowId,
+    LoginFlow, LoginId, LoginInput, LoginSession, LoginStep, ServiceKind,
+};
 
 /// Connects a personal mailbox over IMAP and SMTP.
 #[derive(Debug, Default)]
 pub struct EmailConnector;
 
+#[async_trait]
 impl Connector for EmailConnector {
     fn service(&self) -> ServiceKind {
         ServiceKind::Email
-    }
-
-    fn login_steps(&self) -> Vec<LoginStep> {
-        vec![
-            LoginStep::Input {
-                id: "address".into(),
-                label: "Email address".into(),
-                kind: FieldKind::Email,
-            },
-            LoginStep::Input {
-                id: "app_password".into(),
-                label: "App password".into(),
-                kind: FieldKind::Password,
-            },
-        ]
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -35,8 +25,59 @@ impl Connector for EmailConnector {
         }
     }
 
-    fn state(&self) -> Option<ConnectionState> {
+    fn login_flows(&self) -> Vec<LoginFlow> {
+        vec![LoginFlow {
+            id: FlowId::new("app_password"),
+            name: "App password".into(),
+            description: "Log in with an address and an app password".into(),
+        }]
+    }
+
+    async fn start_login(&self, flow: &FlowId) -> Result<LoginSession, ConnectorError> {
+        if flow.0 != "app_password" {
+            return Err(ConnectorError::UnknownFlow {
+                flow: flow.0.clone(),
+            });
+        }
+        Ok(LoginSession {
+            login: LoginId::new("email-login"),
+            step: LoginStep::UserInput {
+                fields: vec![
+                    Field {
+                        id: "address".into(),
+                        label: "Email address".into(),
+                        kind: FieldKind::Email,
+                        required: true,
+                    },
+                    Field {
+                        id: "app_password".into(),
+                        label: "App password".into(),
+                        kind: FieldKind::Password,
+                        required: true,
+                    },
+                ],
+            },
+        })
+    }
+
+    async fn submit_step(
+        &self,
+        login: &LoginId,
+        _input: LoginInput,
+    ) -> Result<LoginStep, ConnectorError> {
+        Err(ConnectorError::UnknownLogin {
+            login: login.0.clone(),
+        })
+    }
+
+    async fn state(&self, _account: &AccountId) -> Option<ConnectionState> {
         None
+    }
+
+    async fn disconnect(&self, account: &AccountId) -> Result<(), ConnectorError> {
+        Err(ConnectorError::UnknownAccount {
+            account: account.to_string(),
+        })
     }
 }
 
@@ -45,15 +86,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn asks_for_address_then_password() {
-        let steps = EmailConnector.login_steps();
-        assert_eq!(steps.len(), 2);
-        assert!(matches!(
-            steps[0],
-            LoginStep::Input {
-                kind: FieldKind::Email,
-                ..
-            }
-        ));
+    fn describes_its_service() {
+        assert_eq!(EmailConnector.service(), ServiceKind::Email);
+        assert_eq!(EmailConnector.login_flows().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn unknown_flow_is_rejected() {
+        let result = EmailConnector.start_login(&FlowId::new("nope")).await;
+        assert!(matches!(result, Err(ConnectorError::UnknownFlow { .. })));
+    }
+
+    #[tokio::test]
+    async fn is_not_connected_by_default() {
+        assert_eq!(EmailConnector.state(&AccountId::new("x")).await, None);
     }
 }
