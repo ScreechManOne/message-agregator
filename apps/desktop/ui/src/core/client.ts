@@ -1,0 +1,64 @@
+// Typed client over the core commands. The interface mirrors `CoreApi` (most-core),
+// so a Tauri-backed implementation and the in-browser mock are interchangeable.
+import type {
+  AccountId,
+  ConnectedAccount,
+  Contact,
+  Conversation,
+  ConversationFilter,
+  ConversationId,
+  CoreEvent,
+  ExportFormat,
+  ExportResult,
+  FlowId,
+  Folder,
+  LoginId,
+  LoginSession,
+  LoginStep,
+  Message,
+  MessageId,
+  OutgoingMessage,
+  SearchHit,
+  SearchQuery,
+  ServerLogin,
+  ServiceKind,
+  SessionInfo,
+  TimelinePage,
+} from "../bindings/types";
+
+/** Answer to a `user_input` login step: field id to value (`LoginInput` in Rust). */
+export type LoginInput = Record<string, string>;
+
+export interface CoreClient {
+  loginServer(login: ServerLogin): Promise<SessionInfo>;
+  listConversations(filter: ConversationFilter): Promise<Conversation[]>;
+  getTimeline(
+    conversation: ConversationId,
+    before: MessageId | null,
+    limit: number,
+  ): Promise<TimelinePage>;
+  sendMessage(conversation: ConversationId, message: OutgoingMessage): Promise<Message>;
+  react(
+    conversation: ConversationId,
+    message: MessageId,
+    emoji: string,
+    present: boolean,
+  ): Promise<void>;
+  markRead(conversation: ConversationId, upTo: MessageId): Promise<void>;
+  search(query: SearchQuery): Promise<SearchHit[]>;
+  listAccounts(): Promise<ConnectedAccount[]>;
+  startConnect(service: ServiceKind, flow: FlowId): Promise<LoginSession>;
+  submitLoginStep(login: LoginId, input: LoginInput): Promise<LoginStep>;
+  disconnectAccount(account: AccountId): Promise<void>;
+  listContacts(): Promise<Contact[]>;
+  listFolders(): Promise<Folder[]>;
+  exportChat(
+    conversation: ConversationId,
+    format: ExportFormat,
+    path: string,
+  ): Promise<ExportResult>;
+  /** Subscribes to core events. Returns the unsubscribe function. */
+  subscribe(handler: (event: CoreEvent) => void): () => void;
+}
+
+export const emptyFilter: ConversationFilter = { unread_only: false };
