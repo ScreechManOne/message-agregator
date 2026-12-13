@@ -37,13 +37,13 @@ mod tests {
     use super::*;
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use most_analytics::MemoryEventSink;
+    use most_analytics::MemorySink;
     use tower::ServiceExt;
 
     #[tokio::test]
     async fn health_returns_ok() {
         let state = AppState {
-            events: Arc::new(MemoryEventSink::default()),
+            events: Arc::new(MemorySink::default()),
         };
         let response = router(state)
             .oneshot(Request::get("/health").body(Body::empty()).unwrap())
