@@ -3,6 +3,7 @@ import { Info, CircleCheck } from "lucide-solid";
 import { Wizard } from "./components/Wizard";
 import { createCore } from "./core";
 import type { CoreClient } from "./core/client";
+import { createRoute } from "./route";
 import { StoreProvider, useStore } from "./store";
 import { Analytics } from "./views/Analytics";
 import { ChatList } from "./views/ChatList";
@@ -12,14 +13,29 @@ import { Palette } from "./views/Palette";
 import { ProfilePanel } from "./views/ProfilePanel";
 import { Rail } from "./views/Rail";
 import { Settings } from "./views/Settings";
+import { QuickReply } from "./views/QuickReply";
+import { ChatWindow } from "./views/ChatWindow";
 
 export default function App(props: { core?: CoreClient }) {
   // eslint-disable-next-line solid/reactivity
   const core = props.core ?? createCore();
   return (
     <StoreProvider core={core}>
-      <Shell />
+      <Routes />
     </StoreProvider>
+  );
+}
+
+/** Picks the window by the URL hash: the shell opens `#/quick` and `#/chat/<id>` in their own windows. */
+function Routes() {
+  const route = createRoute();
+  return (
+    <Switch fallback={<Shell />}>
+      <Match when={route().kind === "quick"}><QuickReply /></Match>
+      <Match when={(route() as { conversation?: string }).conversation}>
+        {(id) => <ChatWindow conversation={id()} />}
+      </Match>
+    </Switch>
   );
 }
 

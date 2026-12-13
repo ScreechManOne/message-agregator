@@ -55,6 +55,14 @@ const screens = [
   },
   { name: "10-min-size", size: { width: 960, height: 600 }, run: open("Анна Смирнова") },
   { name: "11-onboarding", onboarded: false },
+  { name: "12-window-quick", hash: "#/quick", size: { width: 380, height: 460 } },
+  {
+    name: "13-window-quick-chat",
+    hash: "#/quick",
+    size: { width: 380, height: 460 },
+    run: (p) => p.getByText("Мама", { exact: true }).first().click(),
+  },
+  { name: "14-window-chat", hash: "#/chat/c-anna-tg", size: { width: 520, height: 720 } },
 ];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -79,7 +87,7 @@ for (const theme of ["light", "dark"]) {
       },
       [s.onboarded !== false],
     );
-    await page.goto(base);
+    await page.goto(base + (s.hash ?? ""));
     await page.waitForTimeout(600);
     await s.run?.(page);
     await page.waitForTimeout(300);

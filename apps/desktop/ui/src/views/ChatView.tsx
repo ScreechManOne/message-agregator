@@ -1,5 +1,5 @@
 import { createEffect, For, on, Show } from "solid-js";
-import { ArrowLeft, Download, PanelRight, Phone, Search } from "lucide-solid";
+import { ArrowLeft, Download, PanelRight, Phone, Search, SquareArrowOutUpRight } from "lucide-solid";
 import { Avatar } from "../components/Avatar";
 import { Composer } from "../components/Composer";
 import { MessageBubble } from "../components/MessageBubble";
@@ -10,7 +10,13 @@ import { t } from "../i18n";
 import { serviceKey } from "../services";
 import { useStore } from "../store";
 
-export function ChatView(props: { composerRef: (el: HTMLTextAreaElement) => void; narrow: boolean }) {
+export function ChatView(props: {
+  composerRef?: (el: HTMLTextAreaElement) => void;
+  narrow: boolean;
+  /** Own window: no profile panel and no search. */
+  standalone?: boolean;
+  onBack?: () => void;
+}) {
   const s = useStore();
   let scroller: HTMLDivElement | undefined;
 
@@ -64,7 +70,7 @@ export function ChatView(props: { composerRef: (el: HTMLTextAreaElement) => void
           <>
             <header class="chat-head">
               <Show when={props.narrow}>
-                <button type="button" class="icon-btn" aria-label={t("chat.back")} onClick={() => s.setMobileChatOpen(false)}>
+                <button type="button" class="icon-btn" aria-label={t("chat.back")} onClick={() => (props.onBack ? props.onBack() : s.setMobileChatOpen(false))}>
                   <ArrowLeft size={18} />
                 </button>
               </Show>
@@ -75,11 +81,20 @@ export function ChatView(props: { composerRef: (el: HTMLTextAreaElement) => void
               </div>
               <span class="head-badges"><ServiceBadge service={c().service} size={20} /></span>
               <button type="button" class="icon-btn" aria-label={t("chat.call")} title={t("chat.call")}><Phone size={18} /></button>
-              <button type="button" class="icon-btn" aria-label={t("chat.search")} title={t("chat.search")} onClick={() => s.setPaletteOpen(true)}><Search size={18} /></button>
+              <Show when={!props.standalone}>
+                <button type="button" class="icon-btn" aria-label={t("chat.search")} title={t("chat.search")} onClick={() => s.setPaletteOpen(true)}><Search size={18} /></button>
+              </Show>
               <button type="button" class="icon-btn" aria-label={t("chat.export")} title={t("chat.export")} onClick={() => void exportChat()}><Download size={18} /></button>
-              <button type="button" class="icon-btn" aria-label={t("chat.profile")} aria-pressed={s.showProfile()} title={t("chat.profile")} onClick={() => s.setShowProfile(!s.showProfile())}>
-                <PanelRight size={18} />
-              </button>
+              <Show when={s.core.openChatWindow && !props.standalone}>
+                <button type="button" class="icon-btn" aria-label={t("chat.openWindow")} title={t("chat.openWindow")} onClick={() => void s.core.openChatWindow?.(c().id, c().title)}>
+                  <SquareArrowOutUpRight size={18} />
+                </button>
+              </Show>
+              <Show when={!props.standalone}>
+                <button type="button" class="icon-btn" aria-label={t("chat.profile")} aria-pressed={s.showProfile()} title={t("chat.profile")} onClick={() => s.setShowProfile(!s.showProfile())}>
+                  <PanelRight size={18} />
+                </button>
+              </Show>
             </header>
             <Show when={s.isRequest(c())}>
               <div class="request-bar">
@@ -117,7 +132,7 @@ export function ChatView(props: { composerRef: (el: HTMLTextAreaElement) => void
                 replyTo={s.replyTo()}
                 onCancelReply={() => s.setReplyTo(null)}
                 onSend={(m) => void send(m)}
-                ref={props.composerRef}
+                ref={(el) => props.composerRef?.(el)}
               />
             </Show>
           </>

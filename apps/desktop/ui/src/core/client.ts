@@ -57,6 +57,10 @@ export interface CoreClient {
     format: ExportFormat,
     path: string,
   ): Promise<ExportResult>;
+  /** Opens the conversation in its own window. Only the Tauri shell has windows. */
+  openChatWindow?(conversation: ConversationId, title: string): Promise<void>;
+  /** Opens the quick-reply mini window. Only the Tauri shell has windows. */
+  openQuickReply?(): Promise<void>;
   /** Subscribes to core events. Returns the unsubscribe function. */
   subscribe(handler: (event: CoreEvent) => void): () => void;
 }
