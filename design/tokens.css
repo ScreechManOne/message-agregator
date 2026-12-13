@@ -35,30 +35,68 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Light theme roles */
+  /* Layout */
+  --rail-width: 64px;
+
+  /* Motion */
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* Light theme roles (default, also forced by data-theme="light") */
+:root {
   --bg-app: var(--color-light);
   --bg-panel: var(--color-warm-gray);
   --bg-raised: var(--color-light);
+  --bg-hover: rgb(57 62 65 / 8%);
+  --bg-selected: rgb(68 187 164 / 28%);
   --shadow-raised:
     0 1px 2px rgb(57 62 65 / 8%), 0 8px 24px rgb(57 62 65 / 10%);
   --text-primary: var(--color-graphite);
-  --text-secondary: rgb(57 62 65 / 65%);
+  /* 85% instead of the 65% of the concept: 65% on the warm gray panel is 3.2:1, below WCAG AA. */
+  --text-secondary: rgb(57 62 65 / 85%);
   --accent: var(--color-teal);
+  --accent-text: var(--color-graphite);
   --on-accent: var(--color-graphite);
   --bubble-own: var(--color-teal);
   --bubble-other: var(--color-warm-gray);
   --divider: rgb(57 62 65 / 12%);
+  --focus-ring: 0 0 0 2px var(--color-light), 0 0 0 4px var(--color-graphite);
+  --skeleton: rgb(57 62 65 / 10%);
 }
 
+/* Dark theme: by system setting, unless the user picked a theme */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     --bg-app: var(--color-graphite);
     --bg-panel: rgb(231 229 223 / 6%);
     --bg-raised: rgb(231 229 223 / 10%);
+    --bg-hover: rgb(231 229 223 / 8%);
+    --bg-selected: rgb(68 187 164 / 24%);
     --shadow-raised: none;
     --text-primary: var(--color-light);
     --text-secondary: var(--color-warm-gray);
+    --accent-text: var(--color-teal);
     --bubble-other: rgb(231 229 223 / 10%);
     --divider: rgb(231 229 223 / 12%);
+    --focus-ring: 0 0 0 2px var(--color-graphite), 0 0 0 4px var(--color-teal);
+    --skeleton: rgb(231 229 223 / 10%);
   }
+}
+
+:root[data-theme="dark"] {
+  --bg-app: var(--color-graphite);
+  --bg-panel: rgb(231 229 223 / 6%);
+  --bg-raised: rgb(231 229 223 / 10%);
+  --bg-hover: rgb(231 229 223 / 8%);
+  --bg-selected: rgb(68 187 164 / 24%);
+  --shadow-raised: none;
+  --text-primary: var(--color-light);
+  --text-secondary: var(--color-warm-gray);
+  --accent-text: var(--color-teal);
+  --bubble-other: rgb(231 229 223 / 10%);
+  --divider: rgb(231 229 223 / 12%);
+  --focus-ring: 0 0 0 2px var(--color-graphite), 0 0 0 4px var(--color-teal);
+  --skeleton: rgb(231 229 223 / 10%);
 }
