@@ -1,0 +1,21 @@
+# Приватные документы проекта (концепция, исследования, правила для агентов)
+# хранятся в отдельном приватном репозитории message-agregator-docs.
+/docs-private/
+/docs/
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Rust / Node / сборка
+/target/
+node_modules/
+dist/
+
+# Система и редакторы
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+.env
+.env.*
