@@ -1,54 +1,30 @@
-//! Most API server: accounts, connection wizard, rules and push.
+//! Most API server: accounts, device sessions, connections, plan checks and events.
 //!
-//! For now only the HTTP skeleton and the plan checks exist.
+//! * [`router`] builds the HTTP API, documented in [`routes`].
+//! * [`entitlements`] is the only place that decides what a plan includes.
+//! * [`connections`] stores connected accounts; service tokens are encrypted by [`crypto`]
+//!   with a key from the environment, never from the database.
+//! * Events go through `most_analytics::EventSink`; production uses `PgEventSink` writing to
+//!   the append-only `events` table.
+//!
+//! The database schema lives in `migrations/` and is applied with [`migrate`].
 
+pub mod connections;
+pub mod crypto;
 pub mod entitlements;
+pub mod error;
+pub mod routes;
+pub mod state;
 
-use std::sync::Arc;
+mod auth;
+mod util;
 
-use axum::{Router, routing::get};
-use most_analytics::EventSink;
+pub use auth::AuthUser;
+pub use error::ApiError;
+pub use routes::router;
+pub use state::{AppState, Connectors};
 
-/// Shared state of the API server.
-#[derive(Clone)]
-pub struct AppState {
-    pub events: Arc<dyn EventSink>,
-}
-
-impl std::fmt::Debug for AppState {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AppState").finish_non_exhaustive()
-    }
-}
-
-/// Builds the HTTP router.
-pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .with_state(state)
-}
-
-async fn health() -> &'static str {
-    "ok"
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::body::Body;
-    use axum::http::{Request, StatusCode};
-    use most_analytics::MemorySink;
-    use tower::ServiceExt;
-
-    #[tokio::test]
-    async fn health_returns_ok() {
-        let state = AppState {
-            events: Arc::new(MemorySink::default()),
-        };
-        let response = router(state)
-            .oneshot(Request::get("/health").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-    }
+/// Applies the database migrations.
+pub async fn migrate(db: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate!("./migrations").run(db).await
 }
