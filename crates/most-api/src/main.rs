@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use most_analytics::MemoryEventSink;
+use most_analytics::MemorySink;
 use most_api::{AppState, router};
 
 const DEFAULT_ADDR: &str = "127.0.0.1:8080";
@@ -15,7 +15,7 @@ async fn main() -> std::io::Result<()> {
 
     // Stub sink until the PostgreSQL `events` table exists.
     let state = AppState {
-        events: Arc::new(MemoryEventSink::default()),
+        events: Arc::new(MemorySink::default()),
     };
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
