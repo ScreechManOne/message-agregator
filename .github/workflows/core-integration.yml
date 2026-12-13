@@ -1,0 +1,61 @@
+name: Core integration
+
+# Runs the most-core integration test against a real Tuwunel homeserver (the server the
+# product ships with): login, Sliding Sync, text, reactions, replies, files, read markers and
+# the offline send queue.
+on:
+  pull_request:
+    paths:
+      - "crates/most-core/**"
+      - "crates/most-types/**"
+      - "Cargo.lock"
+      - ".github/workflows/core-integration.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  tuwunel:
+    name: most-core against Tuwunel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start Tuwunel
+        run: |
+          docker run -d --name tuwunel -p 8008:8008 \
+            -e TUWUNEL_SERVER_NAME=localhost \
+            -e TUWUNEL_ADDRESS=0.0.0.0 \
+            -e TUWUNEL_PORT=8008 \
+            -e TUWUNEL_DATABASE_PATH=/var/lib/tuwunel \
+            -e TUWUNEL_ALLOW_REGISTRATION=true \
+            -e TUWUNEL_REGISTRATION_TOKEN=ci-registration-token \
+            -e TUWUNEL_ALLOW_FEDERATION=false \
+            -e TUWUNEL_ALLOW_ENCRYPTION=true \
+            ghcr.io/matrix-construct/tuwunel:latest
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8008/_matrix/client/versions > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs tuwunel
+          exit 1
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Integration test
+        env:
+          MOST_TEST_HOMESERVER: http://localhost:8008
+          MOST_TEST_REG_TOKEN: ci-registration-token
+        run: cargo test -p most-core --test matrix_integration --locked -- --nocapture
+      - name: Tuwunel log
+        if: failure()
+        run: docker logs tuwunel

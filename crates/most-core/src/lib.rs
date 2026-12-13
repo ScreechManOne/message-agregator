@@ -8,16 +8,22 @@
 //! interface can be built before the real core exists. [`bindings`] generates the TypeScript
 //! types of the whole contract.
 
+#![recursion_limit = "256"]
+
 pub mod api;
 pub mod bindings;
 pub mod client;
 pub mod contacts;
 pub mod export;
 pub mod folders;
+pub mod matrix_core;
 pub mod search;
 pub mod store;
 pub mod sync;
 pub mod timeline;
+
+pub use client::CoreConfig;
+pub use matrix_core::MatrixCore;
 
 use most_connector::Connector;
 use serde::Serialize;
