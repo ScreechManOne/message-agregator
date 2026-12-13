@@ -23,9 +23,10 @@
   --leading-message: 1.45;
 
   /* Shape */
-  --radius-control: 8px;
-  --radius-card: 14px;
-  --radius-modal: 20px;
+  /* One corner radius for every card, input, button, menu and modal. */
+  --radius: 10px;
+  /* Circles only: avatars and source badges. */
+  --radius-full: 50%;
 
   /* Spacing (4 px grid) */
   --space-1: 4px;
