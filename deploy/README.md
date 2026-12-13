@@ -1,0 +1,76 @@
+# Серверная часть «Моста» (Docker Compose)
+
+Одна команда поднимает свой Matrix-сервер с мостами к мессенджерам.
+
+| Сервис | Что делает |
+| --- | --- |
+| `caddy` | Обратный прокси, автоматический HTTPS. Единственный сервис, у которого есть порт наружу: **443**. |
+| `tuwunel` | Matrix-сервер (Rust). Хранит данные во встроенной RocksDB. Федерация выключена. |
+| `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
+| `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (bridgev2), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
+| `most-api`, `connector-email` | Мост-API и коннектор почты. Включаются профилем `most`, когда появятся их Dockerfile (пакеты 2 и 3). |
+
+Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
+
+## Установка
+
+Нужны Linux-сервер с Docker и плагином Compose, домен, у которого A-запись указывает на сервер, и открытый порт 443.
+
+```bash
+git clone https://github.com/ScreechManOne/message-agregator.git
+cd message-agregator/deploy
+./setup.sh --domain matrix.ваш-домен.example \
+  --telegram-api-id 123456 --telegram-api-hash abcdef...   # Telegram по желанию
+```
+
+`setup.sh` создаёт `.env`, генерирует все пароли и токены, готовит конфиги мостов и регистрации в `data/`, скачивает образы и запускает стек. Повторный запуск безопасен: секреты и конфиги не перезаписываются.
+
+Ключи `api_id` и `api_hash` для Telegram берутся на https://my.telegram.org/apps (по одной паре на сервер). Без них мост Telegram не запускается, остальные работают.
+
+После запуска:
+
+1. Зарегистрируйте в клиенте пользователя `admin` (или имя из `BRIDGE_ADMIN_USER`), токен регистрации лежит в `.env` (`REGISTRATION_TOKEN`).
+2. Создав нужные аккаунты, поставьте `ALLOW_REGISTRATION=false` в `.env` и выполните `docker compose up -d`.
+
+Домен нельзя менять после первого запуска (Tuwunel запоминает `server_name`).
+
+## Что где лежит
+
+- `.env` (не в git): настройки и секреты. Образец: `.env.example`.
+- `data/` (не в git): готовые конфиги мостов `data/mautrix-*/config.yaml`, регистрации `data/appservices/*.yaml`.
+- `config/`: шаблоны, из которых `setup.sh` всё собирает. Заменяются метки `@@ИМЯ@@`.
+- Тома Docker: `tuwunel_db`, `postgres_data`, `caddy_data`.
+
+Мосты сами дописывают недостающие настройки в свой `config.yaml` при первом старте.
+
+## Контракты для остальных пакетов
+
+- Имена сервисов во внутренней сети: `tuwunel:6167`, `postgres:5432`, `mautrix-telegram:29317`, `mautrix-whatsapp:29318`, `mautrix-discord:29334`, `mautrix-slack:29335`.
+- Provisioning API мостов (шаги входа bridgev2) доступен на порту моста по пути `/_matrix/provision/`. Секрет: `*_PROVISIONING_SECRET` в `.env`.
+- Базы PostgreSQL: `mautrix_telegram`, `mautrix_whatsapp`, `mautrix_discord`, `mautrix_slack`, `most`, у каждой своя роль; пароль для `most`: `PG_MOST_PASSWORD`.
+- Боты мостов: `@telegrambot`, `@whatsappbot`, `@discordbot`, `@slackbot`; пользователи: `@telegram_*`, `@whatsapp_*` и так далее.
+
+## Проверка и CI
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:docker-compose.ci.yml   # Caddy по HTTP, без сертификатов
+./setup.sh --domain localhost --no-start
+docker compose up -d --wait
+./scripts/smoke-test.sh
+```
+
+Smoke-тест проверяет, что контейнеры здоровы, Caddy проксирует Matrix, каждый запущенный мост отвечает Tuwunel на `appservice ping` и его бот зарегистрирован, наружу опубликован только порт 443 у Caddy, внутренняя сеть закрыта. В CI это задание `deploy-check` (`.github/workflows/deploy-check.yml`). Реальные аккаунты мессенджеров не нужны.
+
+## Обновление и копии
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Перед обновлением Tuwunel закладывается до 30 минут на миграцию базы, не прерывайте её. Сохранять нужно тома `tuwunel_db` и `postgres_data` и каталог `data/`.
+
+## Безопасность
+
+- В репозитории нет ни доменов, ни адресов серверов, ни секретов: всё генерируется на вашем сервере.
+- `docker compose` не публикует PostgreSQL и порты мостов.
+- Шифрование мостов выключено (Tuwunel и мосты без E2BE); включение обсуждается отдельно.

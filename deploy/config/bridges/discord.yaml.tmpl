@@ -1,0 +1,43 @@
+# mautrix-discord (bridgev2) config. Rendered once by setup.sh; the bridge fills in the remaining
+# defaults itself on first start. Edit data/mautrix-discord/config.yaml for further changes.
+bridge:
+    command_prefix: '!discord'
+    permissions:
+        "*": relay
+        "@@MATRIX_DOMAIN@@": user
+        "@@@BRIDGE_ADMIN_USER@@:@@MATRIX_DOMAIN@@": admin
+
+homeserver:
+    address: http://tuwunel:6167
+    domain: @@MATRIX_DOMAIN@@
+    software: standard
+
+appservice:
+    address: http://mautrix-discord:29334
+    hostname: 0.0.0.0
+    port: 29334
+    id: discord
+    bot:
+        username: discordbot
+        displayname: Discord bridge bot
+    as_token: "@@DISCORD_AS_TOKEN@@"
+    hs_token: "@@DISCORD_HS_TOKEN@@"
+    username_template: discord_{{.}}
+
+database:
+    type: postgres
+    uri: postgres://mautrix_discord:@@PG_DISCORD_PASSWORD@@@postgres/mautrix_discord?sslmode=disable
+
+provisioning:
+    shared_secret: "@@DISCORD_PROVISIONING_SECRET@@"
+
+encryption:
+    allow: false
+    default: false
+    require: false
+
+logging:
+    min_level: info
+    writers:
+        - type: stdout
+          format: pretty-colored

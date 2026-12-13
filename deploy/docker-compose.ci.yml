@@ -1,0 +1,6 @@
+# Test override: Caddy serves plain HTTP inside the Docker network (no certificates).
+services:
+  caddy:
+    ports: !override []
+    volumes:
+      - ./config/caddy/Caddyfile.ci:/etc/caddy/Caddyfile:ro
