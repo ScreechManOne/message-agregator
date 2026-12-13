@@ -1,0 +1,1 @@
+{"flows":[{"name":"QR code","description":"Scan a QR code","id":"qr"},{"name":"Phone number","description":"Log in with a phone number","id":"phone"}]}
