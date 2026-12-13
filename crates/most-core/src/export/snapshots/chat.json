@@ -1,0 +1,140 @@
+{
+  "format_version": 1,
+  "title": "Анна & Борис <команда>",
+  "service": "telegram",
+  "exported_at": 1797300000000,
+  "message_count": 5,
+  "messages": [
+    {
+      "id": "m1",
+      "conversation": "c1",
+      "sender": {
+        "contact": null,
+        "display_name": "Анна",
+        "external_id": "анна",
+        "is_self": false
+      },
+      "timestamp": 1797201600000,
+      "body": {
+        "type": "text",
+        "text": "Привет!\nСкинула договор & смету"
+      },
+      "reply_to": null,
+      "reactions": [],
+      "edited": false,
+      "status": "delivered"
+    },
+    {
+      "id": "m2",
+      "conversation": "c1",
+      "sender": {
+        "contact": null,
+        "display_name": "Вы",
+        "external_id": "вы",
+        "is_self": true
+      },
+      "timestamp": 1797201660000,
+      "body": {
+        "type": "text",
+        "text": "Спасибо, *посмотрю* <сегодня>"
+      },
+      "reply_to": null,
+      "reactions": [
+        {
+          "emoji": "👍",
+          "count": 2,
+          "by_me": false
+        }
+      ],
+      "edited": false,
+      "status": "delivered"
+    },
+    {
+      "id": "m3",
+      "conversation": "c1",
+      "sender": {
+        "contact": null,
+        "display_name": "Анна",
+        "external_id": "анна",
+        "is_self": false
+      },
+      "timestamp": 1797205200000,
+      "body": {
+        "type": "file",
+        "attachment": {
+          "id": "m1",
+          "name": "договор.pdf",
+          "mime": "application/pdf",
+          "size_bytes": 1024,
+          "width": null,
+          "height": null,
+          "duration_ms": null
+        },
+        "caption": "Вот он"
+      },
+      "reply_to": null,
+      "reactions": [],
+      "edited": false,
+      "status": "delivered"
+    },
+    {
+      "id": "m4",
+      "conversation": "c1",
+      "sender": {
+        "contact": null,
+        "display_name": "Борис",
+        "external_id": "борис",
+        "is_self": false
+      },
+      "timestamp": 1797205260000,
+      "body": {
+        "type": "email",
+        "subject": "Счёт",
+        "text": "Оплатите до пятницы",
+        "html": "<script>alert(1)</script><b>Оплатите</b>",
+        "to": [
+          {
+            "address": "me@example.org",
+            "name": null
+          }
+        ],
+        "cc": [],
+        "attachments": [
+          {
+            "id": "m1",
+            "name": "счёт.pdf",
+            "mime": "application/pdf",
+            "size_bytes": 1024,
+            "width": null,
+            "height": null,
+            "duration_ms": null
+          }
+        ]
+      },
+      "reply_to": null,
+      "reactions": [],
+      "edited": false,
+      "status": "delivered"
+    },
+    {
+      "id": "m5",
+      "conversation": "c1",
+      "sender": {
+        "contact": null,
+        "display_name": "Анна",
+        "external_id": "анна",
+        "is_self": false
+      },
+      "timestamp": 1797205300000,
+      "body": {
+        "type": "notice",
+        "kind": "missed_call",
+        "text": "0:00"
+      },
+      "reply_to": null,
+      "reactions": [],
+      "edited": false,
+      "status": "delivered"
+    }
+  ]
+}
