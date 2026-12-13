@@ -46,7 +46,7 @@ cd message-agregator/deploy
 ## Контракты для остальных пакетов
 
 - Имена сервисов во внутренней сети: `tuwunel:6167`, `postgres:5432`, `mautrix-telegram:29317`, `mautrix-whatsapp:29318`, `mautrix-discord:29334`, `mautrix-slack:29335`.
-- Provisioning API мостов (шаги входа bridgev2) доступен на порту моста по пути `/_matrix/provision/`. Секрет: `*_PROVISIONING_SECRET` в `.env`.
+- Provisioning API мостов (шаги входа bridgev2; мост Discord пока на прежнем формате, у него `/_matrix/provision/v1`, не bridgev2) доступен на порту моста по пути `/_matrix/provision/`. Секрет: `*_PROVISIONING_SECRET` в `.env`.
 - Базы PostgreSQL: `mautrix_telegram`, `mautrix_whatsapp`, `mautrix_discord`, `mautrix_slack`, `most`, у каждой своя роль; пароль для `most`: `PG_MOST_PASSWORD`.
 - Боты мостов: `@telegrambot`, `@whatsappbot`, `@discordbot`, `@slackbot`; пользователи: `@telegram_*`, `@whatsapp_*` и так далее.
 
