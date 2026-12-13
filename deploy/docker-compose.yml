@@ -1,0 +1,173 @@
+# Most server stack: Tuwunel (Matrix homeserver), PostgreSQL, mautrix bridges, Caddy.
+# Use ./setup.sh for the first start. Details: README.md
+name: most
+
+x-bridge: &bridge
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    tuwunel:
+      condition: service_healthy
+  networks: [backend, egress]
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    # The only port published to the outside world.
+    ports:
+      - "443:443"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:?run ./setup.sh first}
+    volumes:
+      - ./config/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      tuwunel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [frontend, backend]
+
+  tuwunel:
+    image: ${TUWUNEL_IMAGE:-ghcr.io/matrix-construct/tuwunel:latest}
+    restart: unless-stopped
+    # A database migration must never be killed half way.
+    stop_grace_period: 30m
+    environment:
+      TUWUNEL_SERVER_NAME: ${MATRIX_DOMAIN:?run ./setup.sh first}
+      TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+      TUWUNEL_ADDRESS: 0.0.0.0
+      TUWUNEL_PORT: 6167
+      TUWUNEL_MAX_REQUEST_SIZE: 52428800
+      TUWUNEL_ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      TUWUNEL_REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:-}
+      TUWUNEL_ALLOW_FEDERATION: "false"
+      TUWUNEL_APPSERVICE_DIR: /etc/tuwunel/appservices
+    volumes:
+      - tuwunel_db:/var/lib/tuwunel
+      - ./data/appservices:/etc/tuwunel/appservices:ro
+    networks: [backend]
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first}
+      PG_TELEGRAM_PASSWORD: ${PG_TELEGRAM_PASSWORD:-}
+      PG_WHATSAPP_PASSWORD: ${PG_WHATSAPP_PASSWORD:-}
+      PG_DISCORD_PASSWORD: ${PG_DISCORD_PASSWORD:-}
+      PG_SLACK_PASSWORD: ${PG_SLACK_PASSWORD:-}
+      PG_MOST_PASSWORD: ${PG_MOST_PASSWORD:-}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./config/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # Internal network only: PostgreSQL is never reachable from outside.
+    networks: [backend]
+
+  mautrix-telegram:
+    <<: *bridge
+    profiles: [telegram]
+    image: ${MAUTRIX_TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:latest}
+    volumes:
+      - ./data/mautrix-telegram:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:29317/_matrix/mau/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  mautrix-whatsapp:
+    <<: *bridge
+    image: ${MAUTRIX_WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:latest}
+    volumes:
+      - ./data/mautrix-whatsapp:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:29318/_matrix/mau/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  mautrix-discord:
+    <<: *bridge
+    image: ${MAUTRIX_DISCORD_IMAGE:-dock.mau.dev/mautrix/discord:latest}
+    volumes:
+      - ./data/mautrix-discord:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:29334/_matrix/mau/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  mautrix-slack:
+    <<: *bridge
+    image: ${MAUTRIX_SLACK_IMAGE:-dock.mau.dev/mautrix/slack:latest}
+    volumes:
+      - ./data/mautrix-slack:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:29335/_matrix/mau/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # Placeholders for packages 2 (Most API) and 3 (e-mail connector).
+  # They are built from the repository and start with: COMPOSE_PROFILES=most
+  # The Dockerfiles appear together with those crates.
+  most-api:
+    profiles: [most]
+    build:
+      context: ..
+      dockerfile: crates/most-api/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://most:${PG_MOST_PASSWORD:-}@postgres/most
+      MATRIX_HOMESERVER: http://tuwunel:6167
+      MATRIX_DOMAIN: ${MATRIX_DOMAIN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [backend]
+
+  connector-email:
+    profiles: [most]
+    build:
+      context: ..
+      dockerfile: crates/connector-email/Dockerfile
+    restart: unless-stopped
+    environment:
+      MATRIX_HOMESERVER: http://tuwunel:6167
+      MATRIX_DOMAIN: ${MATRIX_DOMAIN:-}
+    depends_on:
+      tuwunel:
+        condition: service_healthy
+    networks: [backend, egress]
+
+networks:
+  # Public side: only Caddy.
+  frontend: {}
+  # Private side: no route to the internet.
+  backend:
+    internal: true
+  # Outgoing internet for bridges (they talk to Telegram, WhatsApp, ...).
+  egress: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  tuwunel_db: {}
+  postgres_data: {}

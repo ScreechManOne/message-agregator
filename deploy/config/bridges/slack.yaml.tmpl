@@ -1,0 +1,43 @@
+# mautrix-slack (bridgev2) config. Rendered once by setup.sh; the bridge fills in the remaining
+# defaults itself on first start. Edit data/mautrix-slack/config.yaml for further changes.
+bridge:
+    command_prefix: '!slack'
+    permissions:
+        "*": relay
+        "@@MATRIX_DOMAIN@@": user
+        "@@@BRIDGE_ADMIN_USER@@:@@MATRIX_DOMAIN@@": admin
+
+homeserver:
+    address: http://tuwunel:6167
+    domain: @@MATRIX_DOMAIN@@
+    software: standard
+
+appservice:
+    address: http://mautrix-slack:29335
+    hostname: 0.0.0.0
+    port: 29335
+    id: slack
+    bot:
+        username: slackbot
+        displayname: Slack bridge bot
+    as_token: "@@SLACK_AS_TOKEN@@"
+    hs_token: "@@SLACK_HS_TOKEN@@"
+    username_template: slack_{{.}}
+
+database:
+    type: postgres
+    uri: postgres://mautrix_slack:@@PG_SLACK_PASSWORD@@@postgres/mautrix_slack?sslmode=disable
+
+provisioning:
+    shared_secret: "@@SLACK_PROVISIONING_SECRET@@"
+
+encryption:
+    allow: false
+    default: false
+    require: false
+
+logging:
+    min_level: info
+    writers:
+        - type: stdout
+          format: pretty-colored
