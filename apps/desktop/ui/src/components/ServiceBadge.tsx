@@ -2,9 +2,9 @@ import { Dynamic } from "solid-js/web";
 import type { ServiceKind } from "../bindings/types";
 import { SERVICES } from "../services";
 
-/** Round monochrome badge with the service glyph (14 px by default). */
+/** Round monochrome badge with the service glyph (18 px by default). */
 export function ServiceBadge(props: { service: ServiceKind; size?: number }) {
-  const size = () => props.size ?? 14;
+  const size = () => props.size ?? 18;
   return (
     <span
       class="service-badge"

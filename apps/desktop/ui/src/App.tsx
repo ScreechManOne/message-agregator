@@ -11,7 +11,6 @@ import { ChatView } from "./views/ChatView";
 import { Onboarding } from "./views/Onboarding";
 import { Palette } from "./views/Palette";
 import { ProfilePanel } from "./views/ProfilePanel";
-import { Rail } from "./views/Rail";
 import { Settings } from "./views/Settings";
 import { QuickReply } from "./views/QuickReply";
 import { ChatWindow } from "./views/ChatWindow";
@@ -89,8 +88,8 @@ function Shell() {
 
   const inboxLike = () => s.space() === "inbox" || s.space() === "requests";
   const cols = () => {
-    if (narrow()) return "var(--rail-width) 1fr";
-    const parts = ["var(--rail-width)"];
+    if (narrow()) return "1fr";
+    const parts: string[] = [];
     if (inboxLike()) parts.push(`${s.listWidth()}px`, "1fr");
     else parts.push("1fr");
     if (showPanel()) parts.push(`${s.panelWidth()}px`);
@@ -100,7 +99,6 @@ function Shell() {
   return (
     <Show when={s.onboarded()} fallback={<Onboarding />}>
       <div class="app" style={{ "grid-template-columns": cols() }}>
-        <Rail />
         <Switch>
           <Match when={inboxLike()}>
             <Show when={!narrow() || !s.mobileChatOpen()}>

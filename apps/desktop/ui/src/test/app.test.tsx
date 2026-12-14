@@ -25,7 +25,8 @@ describe("App with the mock core", () => {
 
   it("shows the analytics stub", async () => {
     render(() => <App core={createMockCore()} />);
-    fireEvent.click((await screen.findAllByLabelText("Аналитика"))[0]!);
+    fireEvent.click(await screen.findByLabelText("Меню"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Аналитика" }));
     expect(await screen.findByText(/входит в план «Бизнес»/)).toBeTruthy();
   });
 

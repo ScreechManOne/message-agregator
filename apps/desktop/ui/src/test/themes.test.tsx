@@ -31,7 +31,8 @@ describe("theme browser in settings", () => {
 
   it("installs a community theme, applies it and goes back to the built-in one", async () => {
     render(() => <App core={createMockCore()} />);
-    fireEvent.click((await screen.findAllByLabelText("Настройки"))[0]!);
+    fireEvent.click(await screen.findByLabelText("Меню"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Настройки" }));
     fireEvent.click(await screen.findByText("Найти темы"));
     await screen.findByText("Лес");
     expect(screen.getByText("Бумага")).toBeTruthy();
@@ -53,7 +54,8 @@ describe("theme browser in settings", () => {
   it("falls back to the built-in theme when a theme cannot be loaded", async () => {
     const core = createMockCore();
     render(() => <App core={core} />);
-    fireEvent.click((await screen.findAllByLabelText("Настройки"))[0]!);
+    fireEvent.click(await screen.findByLabelText("Меню"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Настройки" }));
     fireEvent.click(await screen.findByText("Найти темы"));
     await screen.findByText("Лес");
     fireEvent.click(screen.getAllByText("Установить")[0]!);
