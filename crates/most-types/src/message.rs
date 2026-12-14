@@ -70,6 +70,18 @@ pub struct Attachment {
     pub duration_ms: Option<u32>,
 }
 
+/// How a video is shown and played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoKind {
+    /// Ordinary video with controls.
+    Video,
+    /// Round video message ("кружок"): plays in a circle, muted loop until tapped.
+    Round,
+    /// Short silent clip that autoplays in a loop.
+    Gif,
+}
+
 /// Email address with an optional display name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct EmailAddress {
@@ -117,10 +129,30 @@ pub enum MessageBody {
         /// Optional caption.
         caption: Option<String>,
     },
+    /// Video, round video message or looping GIF.
+    Video {
+        /// The video file.
+        attachment: Attachment,
+        /// Optional caption.
+        caption: Option<String>,
+        /// How the interface plays it.
+        kind: VideoKind,
+        /// Preview frame delivered by the service, if any.
+        thumbnail: Option<MediaId>,
+    },
+    /// Music or another audio file (not a voice message).
+    Audio {
+        /// The audio file.
+        attachment: Attachment,
+        /// Optional caption.
+        caption: Option<String>,
+    },
     /// Voice message.
     Voice {
         /// The audio file.
         attachment: Attachment,
+        /// Loudness bars from 0 to 255 for the waveform; empty when the service sent none.
+        waveform: Vec<u8>,
     },
     /// System notice, including "incoming call".
     Notice {
@@ -145,6 +177,18 @@ impl MessageBody {
             }
             MessageBody::Image { caption, .. } => caption.clone().unwrap_or_else(|| "Photo".into()),
             MessageBody::File {
+                attachment,
+                caption,
+            } => caption.clone().unwrap_or_else(|| attachment.name.clone()),
+            MessageBody::Video { caption, kind, .. } => caption.clone().unwrap_or_else(|| {
+                match kind {
+                    VideoKind::Video => "Video",
+                    VideoKind::Round => "Video message",
+                    VideoKind::Gif => "GIF",
+                }
+                .into()
+            }),
+            MessageBody::Audio {
                 attachment,
                 caption,
             } => caption.clone().unwrap_or_else(|| attachment.name.clone()),

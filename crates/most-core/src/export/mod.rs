@@ -199,7 +199,30 @@ fn body_lines(body: &MessageBody) -> Vec<String> {
             out.extend(caption.iter().flat_map(|c| lines(c)));
             out
         }
-        MessageBody::Voice { attachment } => {
+        MessageBody::Video {
+            attachment,
+            caption,
+            kind,
+            ..
+        } => {
+            let label = match kind {
+                most_types::VideoKind::Video => "Видео",
+                most_types::VideoKind::Round => "Видеосообщение",
+                most_types::VideoKind::Gif => "GIF",
+            };
+            let mut out = vec![format!("{label}: {}", attachment.name)];
+            out.extend(caption.iter().flat_map(|c| lines(c)));
+            out
+        }
+        MessageBody::Audio {
+            attachment,
+            caption,
+        } => {
+            let mut out = vec![format!("Аудио: {}", attachment.name)];
+            out.extend(caption.iter().flat_map(|c| lines(c)));
+            out
+        }
+        MessageBody::Voice { attachment, .. } => {
             vec![format!("Голосовое сообщение: {}", attachment.name)]
         }
         MessageBody::Notice { kind, text } => {

@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 futures-util = "0.3.34"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 matrix-sdk = { version = "0.18", features = ["bundled-sqlite"] }
 matrix-sdk-base = "0.18"
 matrix-sdk-ui = "0.18"

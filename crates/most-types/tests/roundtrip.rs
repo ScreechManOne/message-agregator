@@ -166,6 +166,17 @@ fn messages() {
         },
         MessageBody::Voice {
             attachment: attachment(),
+            waveform: vec![0, 128, 255],
+        },
+        MessageBody::Video {
+            attachment: attachment(),
+            caption: None,
+            kind: VideoKind::Round,
+            thumbnail: Some(MediaId::new("mxc://e/t")),
+        },
+        MessageBody::Audio {
+            attachment: attachment(),
+            caption: Some("song".into()),
         },
         MessageBody::Notice {
             kind: NoticeKind::IncomingCall,
@@ -233,10 +244,21 @@ fn preview() {
     assert_eq!(MessageBody::Text { text: "a".into() }.preview(), "a");
     assert_eq!(
         MessageBody::Voice {
-            attachment: attachment()
+            attachment: attachment(),
+            waveform: vec![]
         }
         .preview(),
         "Voice message"
+    );
+    assert_eq!(
+        MessageBody::Video {
+            attachment: attachment(),
+            caption: None,
+            kind: VideoKind::Gif,
+            thumbnail: None
+        }
+        .preview(),
+        "GIF"
     );
     assert_eq!(
         MessageBody::Image {

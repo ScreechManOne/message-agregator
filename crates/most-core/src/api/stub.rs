@@ -8,17 +8,17 @@ use most_connector::{
     Capabilities, Connector, FlowId, LoginId, LoginInput, LoginSession, LoginStep, MockConnector,
 };
 use most_types::{
-    AccountId, ConnectedAccount, ConnectionState, Contact, ContactId, Conversation,
+    AccountId, Attachment, ConnectedAccount, ConnectionState, Contact, ContactId, Conversation,
     ConversationFilter, ConversationId, ConversationKind, DeliveryStatus, ExportFormat,
-    ExportResult, Folder, FolderId, FolderRule, Identity, MergeSuggestion, Message, MessageBody,
-    MessageId, OutgoingBody, OutgoingMessage, Participant, SearchHit, SearchQuery, ServiceKind,
-    TimelinePage, TimestampMs, UserId,
+    ExportResult, Folder, FolderId, FolderRule, Identity, MediaId, MergeSuggestion, Message,
+    MessageBody, MessageId, OutgoingBody, OutgoingMessage, Participant, SearchHit, SearchQuery,
+    ServiceKind, TimelinePage, TimestampMs, UserId, VideoKind,
 };
 use tokio::sync::broadcast;
 
 use super::{
-    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, ServerLogin,
-    SessionInfo,
+    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, MediaFile,
+    MediaVariant, ServerLogin, SessionInfo,
 };
 
 const MINUTE: i64 = 60_000;
@@ -200,6 +200,10 @@ impl StubCore {
                 })],
             });
         }
+
+        let (media_conv, media_messages) = sample_media_chat(&tg, now);
+        conversations.push(media_conv);
+        messages.insert(media_messages[0].conversation.clone(), media_messages);
 
         let contact = |id: &str, name: &str, service, account: &AccountId, handle: &str| Contact {
             id: ContactId::new(id),
@@ -654,6 +658,15 @@ impl CoreApi for StubCore {
         Ok(folder)
     }
 
+    async fn get_media(
+        &self,
+        media: MediaId,
+        variant: MediaVariant,
+        _mime: String,
+    ) -> CoreResult<MediaFile> {
+        sample_media_file(&media, variant)
+    }
+
     async fn export_chat(
         &self,
         conversation: ConversationId,
@@ -674,5 +687,262 @@ impl CoreApi for StubCore {
 
     fn subscribe(&self) -> EventReceiver {
         self.events.subscribe()
+    }
+}
+
+// ---- Sample media ----
+
+fn sample_attachment(
+    id: &str,
+    name: &str,
+    mime: &str,
+    size_bytes: u64,
+    size: Option<(u32, u32)>,
+    duration_ms: Option<u32>,
+) -> Attachment {
+    Attachment {
+        id: MediaId::new(id),
+        name: name.into(),
+        mime: mime.into(),
+        size_bytes,
+        width: size.map(|s| s.0),
+        height: size.map(|s| s.1),
+        duration_ms,
+    }
+}
+
+/// A chat with one message of every media kind, so the interface can be built without a server.
+fn sample_media_chat(account: &AccountId, now: i64) -> (Conversation, Vec<Message>) {
+    let cid = ConversationId::new("conv-media");
+    let anna = person("Media", "c-media", false, None);
+    let bodies = [
+        MessageBody::Image {
+            attachment: sample_attachment(
+                "stub:image:1",
+                "lake.svg",
+                "image/svg+xml",
+                2048,
+                Some((1200, 800)),
+                None,
+            ),
+            caption: Some("Lake".into()),
+        },
+        MessageBody::Image {
+            attachment: sample_attachment(
+                "stub:image:2",
+                "hills.svg",
+                "image/svg+xml",
+                2048,
+                Some((800, 1000)),
+                None,
+            ),
+            caption: None,
+        },
+        MessageBody::Video {
+            attachment: sample_attachment(
+                "stub:video:1",
+                "clip.mp4",
+                "video/mp4",
+                5_000_000,
+                Some((1280, 720)),
+                Some(42_000),
+            ),
+            caption: Some("Clip".into()),
+            kind: VideoKind::Video,
+            thumbnail: Some(MediaId::new("stub:image:3")),
+        },
+        MessageBody::Video {
+            attachment: sample_attachment(
+                "stub:video:2",
+                "round.mp4",
+                "video/mp4",
+                900_000,
+                Some((384, 384)),
+                Some(14_000),
+            ),
+            caption: None,
+            kind: VideoKind::Round,
+            thumbnail: Some(MediaId::new("stub:image:4")),
+        },
+        MessageBody::Video {
+            attachment: sample_attachment(
+                "stub:video:3",
+                "wave.mp4",
+                "video/mp4",
+                300_000,
+                Some((480, 270)),
+                Some(3_000),
+            ),
+            caption: None,
+            kind: VideoKind::Gif,
+            thumbnail: Some(MediaId::new("stub:image:5")),
+        },
+        MessageBody::Audio {
+            attachment: sample_attachment(
+                "stub:audio:1",
+                "Arpeggio.wav",
+                "audio/wav",
+                352_000,
+                None,
+                Some(SAMPLE_AUDIO_MS),
+            ),
+            caption: None,
+        },
+        MessageBody::Voice {
+            attachment: sample_attachment(
+                "stub:audio:2",
+                "voice.wav",
+                "audio/wav",
+                352_000,
+                None,
+                Some(SAMPLE_AUDIO_MS),
+            ),
+            waveform: (0..48u32).map(|i| (30 + (i * 37) % 200) as u8).collect(),
+        },
+    ];
+    let messages: Vec<Message> = bodies
+        .into_iter()
+        .enumerate()
+        .map(|(i, body)| Message {
+            id: MessageId::new(format!("conv-media-m{}", i + 1)),
+            conversation: cid.clone(),
+            sender: anna.clone(),
+            timestamp: TimestampMs(now - (8 - i as i64) * MINUTE),
+            body,
+            reply_to: None,
+            reactions: vec![],
+            edited: false,
+            status: DeliveryStatus::Delivered,
+        })
+        .collect();
+    let conversation = Conversation {
+        id: cid,
+        title: "Media sample".into(),
+        avatar: None,
+        service: ServiceKind::Telegram,
+        account: account.clone(),
+        kind: ConversationKind::Direct,
+        last_message_preview: Some("Voice message".into()),
+        last_activity: TimestampMs(now - MINUTE),
+        unread_count: 0,
+        pinned: false,
+        is_request: false,
+        folders: vec![FolderId::new("inbox")],
+    };
+    (conversation, messages)
+}
+
+const SAMPLE_AUDIO_MS: u32 = 8_000;
+const SAMPLE_RATE: u32 = 22_050;
+
+fn sample_svg(seed: u32, width: u32, height: u32) -> String {
+    let (bg, fg) = if seed.is_multiple_of(2) {
+        ("#44BBA4", "#393E41")
+    } else {
+        ("#393E41", "#D3D0CB")
+    };
+    let (w, h) = (width, height);
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>\
+<rect width='{w}' height='{h}' fill='{bg}'/>\
+<circle cx='{cx}' cy='{cy}' r='{r}' fill='{fg}'/>\
+<rect x='0' y='{y}' width='{w}' height='{hh}' fill='#E7E5DF' opacity='0.5'/></svg>",
+        cx = w * (20 + (seed % 60)) / 100,
+        cy = h * 38 / 100,
+        r = h.min(w) / 6,
+        y = h * 70 / 100,
+        hh = h * 30 / 100,
+    )
+}
+
+/// 16-bit mono WAV with a rising arpeggio.
+fn sample_wav() -> Vec<u8> {
+    let samples = (SAMPLE_RATE as u64 * SAMPLE_AUDIO_MS as u64 / 1000) as u32;
+    let notes = [261.63_f64, 329.63, 392.0, 523.25];
+    let mut pcm = Vec::with_capacity(samples as usize * 2);
+    for n in 0..samples {
+        let t = f64::from(n) / f64::from(SAMPLE_RATE);
+        let note = notes[((t * 4.0) as usize) % notes.len()];
+        let fade = 1.0 - (t * 4.0).fract();
+        let v = (t * note * std::f64::consts::TAU).sin() * fade * 0.4;
+        pcm.extend_from_slice(&((v * f64::from(i16::MAX)) as i16).to_le_bytes());
+    }
+    let mut out = Vec::with_capacity(pcm.len() + 44);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + pcm.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+    out.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+    out.extend_from_slice(&pcm);
+    out
+}
+
+/// Writes a generated sample file to the temp folder and returns it.
+fn sample_media_file(media: &MediaId, variant: MediaVariant) -> CoreResult<MediaFile> {
+    let id = media.as_str();
+    let seed = id
+        .bytes()
+        .fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(u32::from(b)));
+    let (bytes, mime): (Vec<u8>, &str) = if id.starts_with("stub:image:") {
+        let (w, h) = match variant {
+            MediaVariant::Original => (1200, 800),
+            MediaVariant::Thumbnail { width, height } => (width, height),
+        };
+        (sample_svg(seed, w, h).into_bytes(), "image/svg+xml")
+    } else if id.starts_with("stub:audio:") && matches!(variant, MediaVariant::Original) {
+        (sample_wav(), "audio/wav")
+    } else if let (true, MediaVariant::Thumbnail { width, height }) =
+        (id.starts_with("stub:video:"), variant)
+    {
+        (
+            sample_svg(seed, width, height).into_bytes(),
+            "image/svg+xml",
+        )
+    } else {
+        return Err(CoreError::new(
+            CoreErrorCode::Unsupported,
+            "the stub has no such sample file",
+        ));
+    };
+    let dir = std::env::temp_dir().join("most-stub-media");
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| CoreError::new(CoreErrorCode::Internal, e.to_string()))?;
+    let name = format!(
+        "{}-{:?}.{}",
+        id.replace(':', "_"),
+        variant,
+        if mime == "audio/wav" { "wav" } else { "svg" }
+    )
+    .replace([' ', '{', '}', ':', ','], "");
+    let path = dir.join(name);
+    std::fs::write(&path, &bytes)
+        .map_err(|e| CoreError::new(CoreErrorCode::Internal, e.to_string()))?;
+    Ok(MediaFile {
+        path: path.to_string_lossy().into_owned(),
+        mime: mime.to_owned(),
+        size_bytes: bytes.len() as u64,
+    })
+}
+
+#[cfg(test)]
+mod media_tests {
+    use super::*;
+
+    #[test]
+    fn sample_files_are_generated() {
+        let img = sample_media_file(&MediaId::new("stub:image:1"), MediaVariant::Original).unwrap();
+        assert_eq!(img.mime, "image/svg+xml");
+        let wav = sample_media_file(&MediaId::new("stub:audio:1"), MediaVariant::Original).unwrap();
+        assert!(std::fs::read(&wav.path).unwrap().starts_with(b"RIFF"));
+        let err =
+            sample_media_file(&MediaId::new("stub:video:1"), MediaVariant::Original).unwrap_err();
+        assert_eq!(err.code, CoreErrorCode::Unsupported);
     }
 }

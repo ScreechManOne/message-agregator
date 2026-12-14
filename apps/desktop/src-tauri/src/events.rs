@@ -30,6 +30,18 @@ pub fn preview_text(body: &MessageBody) -> String {
         MessageBody::Image { caption, .. } | MessageBody::File { caption, .. } => {
             caption.clone().unwrap_or_else(|| "Вложение".to_owned())
         }
+        MessageBody::Video { caption, kind, .. } => caption.clone().unwrap_or_else(|| {
+            match kind {
+                most_types::VideoKind::Video => "Видео",
+                most_types::VideoKind::Round => "Видеосообщение",
+                most_types::VideoKind::Gif => "GIF",
+            }
+            .to_owned()
+        }),
+        MessageBody::Audio {
+            attachment,
+            caption,
+        } => caption.clone().unwrap_or_else(|| attachment.name.clone()),
         MessageBody::Voice { .. } => "Голосовое сообщение".to_owned(),
     }
 }

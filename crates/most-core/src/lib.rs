@@ -17,6 +17,7 @@ pub mod contacts;
 pub mod export;
 pub mod folders;
 pub mod matrix_core;
+pub mod media;
 pub mod search;
 pub mod store;
 pub mod sync;

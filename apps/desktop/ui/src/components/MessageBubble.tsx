@@ -1,8 +1,14 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js";
-import { Check, CheckCheck, Clock, File as FileIcon, Info, Mic, Phone, Reply } from "lucide-solid";
+import { Check, CheckCheck, Clock, File as FileIcon, Info, Phone, Reply } from "lucide-solid";
 import type { DeliveryStatus, Message } from "../bindings/types";
 import { formatClock, formatSize } from "../format";
 import { t } from "../i18n";
+import { AudioBody, GifBody, ImageBody, RoundBody, VideoBody, VoiceBody } from "./MediaBody";
+
+type ImageB = Extract<Message["body"], { type: "image" }>;
+type VideoB = Extract<Message["body"], { type: "video" }>;
+type AudioB = Extract<Message["body"], { type: "audio" }>;
+type VoiceB = Extract<Message["body"], { type: "voice" }>;
 
 const QUICK = ["👍", "❤️", "😂", "🎉"];
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
@@ -83,7 +89,7 @@ export function MessageBubble(props: {
     >
       <div class="msg-row" classList={{ own: own() }} data-message-id={m().id}>
         <div class="bubble-wrap">
-          <div class="bubble" classList={{ own: own() }}>
+          <div class="bubble" classList={{ own: own(), visual: isVisual(m().body) }}>
             <Show when={props.replied}>
               {(r) => (
                 <div class="quote">
@@ -99,8 +105,23 @@ export function MessageBubble(props: {
               <Match when={m().body.type === "email"}>
                 <EmailBody body={m().body as Extract<Message["body"], { type: "email" }>} />
               </Match>
+              <Match when={m().body.type === "image"}>
+                <ImageBody message={m()} attachment={(m().body as ImageB).attachment} caption={(m().body as ImageB).caption} />
+              </Match>
+              <Match when={m().body.type === "video" && (m().body as VideoB).kind === "video"}>
+                <VideoBody message={m()} attachment={(m().body as VideoB).attachment} caption={(m().body as VideoB).caption} thumbnail={(m().body as VideoB).thumbnail} />
+              </Match>
+              <Match when={m().body.type === "video" && (m().body as VideoB).kind === "gif"}>
+                <GifBody message={m()} attachment={(m().body as VideoB).attachment} caption={(m().body as VideoB).caption} thumbnail={(m().body as VideoB).thumbnail} />
+              </Match>
+              <Match when={m().body.type === "video" && (m().body as VideoB).kind === "round"}>
+                <RoundBody message={m()} attachment={(m().body as VideoB).attachment} thumbnail={(m().body as VideoB).thumbnail} />
+              </Match>
+              <Match when={m().body.type === "audio"}>
+                <AudioBody message={m()} attachment={(m().body as AudioB).attachment} caption={(m().body as AudioB).caption} />
+              </Match>
               <Match when={m().body.type === "voice"}>
-                <p class="msg-text"><Mic size={14} /> {t("chat.voice")}</p>
+                <VoiceBody message={m()} attachment={(m().body as VoiceB).attachment} waveform={(m().body as VoiceB).waveform} />
               </Match>
               <Match when={"attachment" in m().body}>
                 <p class="msg-text">
@@ -150,10 +171,17 @@ export function MessageBubble(props: {
   );
 }
 
+/** Pictures and videos sit in the bubble edge to edge. */
+function isVisual(b: Message["body"]): boolean {
+  return b.type === "image" || (b.type === "video" && b.kind !== "round");
+}
+
 export function previewText(m: Message): string {
   const b = m.body;
   if (b.type === "text" || b.type === "notice") return b.text;
   if (b.type === "email") return b.subject;
   if (b.type === "voice") return t("chat.voice");
+  if (b.type === "video" && !b.caption) return b.kind === "round" ? t("media.round") : b.kind === "gif" ? t("media.gif") : b.attachment.name;
+  if ((b.type === "video" || b.type === "audio" || b.type === "image") && b.caption) return b.caption;
   return b.attachment.name;
 }

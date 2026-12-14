@@ -12,6 +12,7 @@ import type {
   ServiceKind,
 } from "../bindings/types";
 import type { CoreClient, LoginInput } from "./client";
+import { mockMedia } from "./mockMedia";
 import { createMockThemes } from "./mockThemes";
 
 const MIN = 60_000;
@@ -127,6 +128,25 @@ export function createMockCore(now: number = Date.now()): CoreClient {
       [msg("c-unknown-tg", person("Неизвестный", "unk1"), 20 * MIN, text("Здравствуйте! Видел ваш проект, можно задать вопрос?"))],
     ],
     [
+      "c-media-tg",
+      (() => {
+        const dasha = person("Даша", "dasha");
+        const att = (id: string, name: string, mime: string, size_bytes: number, w: number | null, h: number | null, duration_ms: number | null) => ({
+          id, name, mime, size_bytes, width: w, height: h, duration_ms,
+        });
+        return [
+          msg("c-media-tg", dasha, 50 * MIN, { type: "image", attachment: att("mock:image:1", "lake.jpg", "image/jpeg", 2_400_000, 1200, 800, null), caption: "Вчерашнее озеро" }),
+          msg("c-media-tg", dasha, 48 * MIN, { type: "image", attachment: att("mock:image:2", "hills.jpg", "image/jpeg", 1_900_000, 800, 1000, null), caption: null }),
+          msg("c-media-tg", me, 40 * MIN, text("Красота! Пришли видео, если есть.")),
+          msg("c-media-tg", dasha, 30 * MIN, { type: "video", attachment: att("mock:video:1", "trip.mp4", "video/mp4", 12_000_000, 1280, 720, 42_000), caption: "Поездка", kind: "video", thumbnail: "mock:video:thumb1" }),
+          msg("c-media-tg", dasha, 20 * MIN, { type: "video", attachment: att("mock:video:2", "round.mp4", "video/mp4", 900_000, 384, 384, 14_000), caption: null, kind: "round", thumbnail: "mock:video:round1" }),
+          msg("c-media-tg", dasha, 18 * MIN, { type: "video", attachment: att("mock:video:3", "wave.mp4", "video/mp4", 300_000, 480, 270, 3_000), caption: null, kind: "gif", thumbnail: "mock:video:thumb3" }),
+          msg("c-media-tg", dasha, 10 * MIN, { type: "audio", attachment: att("mock:audio:1", "Утренний_плейлист.mp3", "audio/mpeg", 3_400_000, null, null, 8_000), caption: null }),
+          msg("c-media-tg", dasha, 5 * MIN, { type: "voice", attachment: att("mock:audio:2", "voice.ogg", "audio/ogg", 48_000, null, null, 8_000), waveform: Array.from({ length: 48 }, (_, i) => 40 + ((i * 53) % 200)) }),
+        ];
+      })(),
+    ],
+    [
       "c-spam-wa",
       [msg("c-spam-wa", person("+7 999 ··· 00 11", "unk2"), 2 * HOUR, text("Привет, это по поводу вашего объявления."))],
     ],
@@ -147,7 +167,9 @@ export function createMockCore(now: number = Date.now()): CoreClient {
         ? last.body.text
         : last?.body.type === "email"
           ? last.body.subject
-          : null;
+          : last?.body.type === "voice"
+            ? "Голосовое сообщение"
+            : null;
     return {
       id,
       title,
@@ -173,6 +195,7 @@ export function createMockCore(now: number = Date.now()): CoreClient {
     conv("c-game-dc", "Макс", "discord", "a-dc", "direct"),
     conv("c-news-mail", "Неделя в технологиях", "email", "a-mail-personal", "email_thread"),
     conv("c-unknown-tg", "Неизвестный", "telegram", "a-tg", "direct", { unread_count: 1, is_request: true, folders: ["requests"] }),
+    conv("c-media-tg", "Даша", "telegram", "a-tg", "direct"),
     conv("c-spam-wa", "+7 999 ··· 00 11", "whatsapp", "a-wa", "direct", { unread_count: 1, is_request: true, folders: ["requests"] }),
   ];
 
@@ -295,6 +318,9 @@ export function createMockCore(now: number = Date.now()): CoreClient {
     },
     async listFolders() {
       return folders;
+    },
+    async getMedia(media, variant) {
+      return mockMedia(media, variant);
     },
     async exportChat(conversation, _format, path) {
       return { path, message_count: timelines.get(conversation)?.length ?? 0 };

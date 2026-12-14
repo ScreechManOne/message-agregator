@@ -72,6 +72,8 @@ fn every_core_api_command_is_exposed() {
         "listFolders",
         "saveFolderRule",
         "exportChat",
+        "getMedia",
+        "saveMedia",
         "openChatWindow",
         "openQuickReply",
         "checkForUpdates",
