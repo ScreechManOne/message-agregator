@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use most_types::{Contact, ContactId, Identity, MergeSuggestion};
+use most_types::{
+    AccountId, Contact, ContactId, Identity, ImportedContact, MergeSuggestion, ServiceKind,
+};
 use serde::{Deserialize, Serialize};
 
 /// Errors of contact operations.
@@ -36,6 +38,15 @@ pub struct ContactBookState {
     /// Pairs the user said are different people.
     keep_apart: BTreeSet<(ContactId, ContactId)>,
     next_seq: u64,
+}
+
+/// What [`ContactBook::import`] did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImportReport {
+    /// New contacts.
+    pub added: usize,
+    /// Existing contacts that received a missing name or handle.
+    pub updated: usize,
 }
 
 /// The set of known contacts with merge logic.
@@ -171,6 +182,63 @@ impl ContactBook {
             identities: vec![identity],
         });
         id
+    }
+
+    /// Adds the contact list a service gave for one account (WhatsApp address book, Telegram
+    /// contacts). Known identities are kept and only get what they lacked: a handle, and a
+    /// name when the stored one was just the raw id. Contacts the user merged or renamed are
+    /// never overwritten, so running the import again is safe.
+    pub fn import(
+        &mut self,
+        service: ServiceKind,
+        account: &AccountId,
+        imported: &[ImportedContact],
+    ) -> ImportReport {
+        let mut report = ImportReport::default();
+        for item in imported {
+            if item.external_id.is_empty() {
+                continue;
+            }
+            let handle = item.phone.clone().or_else(|| item.username.clone());
+            let identity = Identity {
+                service,
+                account: account.clone(),
+                external_id: item.external_id.clone(),
+                handle: handle.clone(),
+            };
+            let Some(contact) = self
+                .state
+                .contacts
+                .iter_mut()
+                .find(|c| c.identities.iter().any(|i| same_identity(i, &identity)))
+            else {
+                self.observe(&item.display_name, identity);
+                report.added += 1;
+                continue;
+            };
+            let mut changed = false;
+            if let Some(ident) = contact
+                .identities
+                .iter_mut()
+                .find(|i| same_identity(i, &identity))
+                && ident.handle.is_none()
+                && handle.is_some()
+            {
+                ident.handle = handle;
+                changed = true;
+            }
+            let unnamed =
+                contact.display_name == item.external_id || contact.display_name.trim().is_empty();
+            if unnamed && contact.identities.len() == 1 && contact.display_name != item.display_name
+            {
+                contact.display_name = item.display_name.clone();
+                changed = true;
+            }
+            if changed {
+                report.updated += 1;
+            }
+        }
+        report
     }
 
     fn fresh_id(&mut self) -> ContactId {

@@ -8,11 +8,13 @@ use serde_json::Value;
 
 use most_connector::ConnectorError;
 
-use crate::wire::{WireError, WireFlows, WireStep, WireWhoami};
+use crate::wire::{WireContacts, WireError, WireFlows, WireStep, WireWhoami};
 
 const API_PATH: &str = "/_matrix/provision/v3";
 const SHORT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Steps such as a QR scan are answered by the bridge only when the user acts.
+/// A big contact list is read from the remote network and can take a while.
+const CONTACTS_TIMEOUT: Duration = Duration::from_secs(90);
 const WAIT_TIMEOUT: Duration = Duration::from_secs(150);
 
 /// Client of one bridge for one Matrix user.
@@ -46,19 +48,22 @@ impl ProvisioningClient {
         }
     }
 
-    async fn call<T: DeserializeOwned>(
+    /// Sends a request and returns the status with the raw body.
+    async fn send(
         &self,
         method: Method,
         path: &str,
+        query: &[(&str, &str)],
         body: Option<&Value>,
         timeout: Duration,
-    ) -> Result<T, ConnectorError> {
+    ) -> Result<(StatusCode, Vec<u8>), ConnectorError> {
         let url = format!("{}{}{}", self.base_url, API_PATH, path);
         let mut req = self
             .http
             .request(method, url)
             .bearer_auth(&self.secret)
             .query(&[("user_id", self.matrix_user_id.as_str())])
+            .query(query)
             .timeout(timeout);
         if let Some(body) = body {
             req = req.json(body);
@@ -71,10 +76,14 @@ impl ProvisioningClient {
         let bytes = resp.bytes().await.map_err(|e| ConnectorError::Network {
             message: e.without_url().to_string(),
         })?;
+        Ok((status, bytes.to_vec()))
+    }
+
+    fn parse<T: DeserializeOwned>(status: StatusCode, bytes: Vec<u8>) -> Result<T, ConnectorError> {
         if status.is_success() {
             // Some endpoints (logout) answer with an empty or "{}" body.
             let bytes = if bytes.is_empty() {
-                "{}".as_bytes().into()
+                b"{}".to_vec()
             } else {
                 bytes
             };
@@ -84,6 +93,17 @@ impl ProvisioningClient {
         }
         let err: WireError = serde_json::from_slice(&bytes).unwrap_or_default();
         Err(map_error(status, &err))
+    }
+
+    async fn call<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<T, ConnectorError> {
+        let (status, bytes) = self.send(method, path, &[], body, timeout).await?;
+        Self::parse(status, bytes)
     }
 
     /// `GET /login/flows`.
@@ -120,6 +140,29 @@ impl ProvisioningClient {
         let path = format!("/logout/{login_id}");
         let _: Value = self.call(Method::POST, &path, None, SHORT_TIMEOUT).await?;
         Ok(())
+    }
+
+    /// `GET /contacts?login_id=...`: the contact list of one login.
+    ///
+    /// `Ok(None)` means the network connector of the bridge cannot list contacts (the bridge
+    /// answers `M_UNRECOGNIZED`); that is normal for some networks, not a failure.
+    pub async fn contacts(&self, login_id: &str) -> Result<Option<WireContacts>, ConnectorError> {
+        let (status, bytes) = self
+            .send(
+                Method::GET,
+                "/contacts",
+                &[("login_id", login_id)],
+                None,
+                CONTACTS_TIMEOUT,
+            )
+            .await?;
+        if !status.is_success() {
+            let err: WireError = serde_json::from_slice(&bytes).unwrap_or_default();
+            if err.errcode.eq_ignore_ascii_case("M_UNRECOGNIZED") {
+                return Ok(None);
+            }
+        }
+        Self::parse(status, bytes).map(Some)
     }
 
     /// `GET /whoami`: bridge info and the logins of this user with their states.

@@ -223,6 +223,8 @@ export type ConnectionState =
 "CONNECTED" | 
 /**  Logging in or reconnecting. */
 "CONNECTING" | 
+/**  Logged in; the service is importing existing chats and their history. */
+"BACKFILLING" | 
 /**  Temporary loss of connection; the connector retries on its own. */
 "TRANSIENT_DISCONNECT" | 
 /**  Credentials were rejected; the user must log in again. */

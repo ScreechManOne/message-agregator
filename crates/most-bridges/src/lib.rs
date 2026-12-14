@@ -27,7 +27,7 @@ use most_connector::{
     AccountId, Capabilities, ConnectedAccount, ConnectionState, Connector, ConnectorError, FlowId,
     LoginFlow, LoginId, LoginInput, LoginSession, LoginStep,
 };
-use most_types::{ServiceKind, TimestampMs};
+use most_types::{ImportedContact, ServiceKind, TimestampMs};
 
 pub use client::ProvisioningClient;
 pub use wire::{TranslateError, Translated};
@@ -109,6 +109,28 @@ impl BridgeConnector {
             .map(|f| f.id)
             .filter(|id| !live.flows.iter().any(|l| l.id == id.0))
             .collect())
+    }
+
+    /// Reads the contact list of one login from the remote network (WhatsApp address book,
+    /// Telegram contacts). `Ok(None)` means this network cannot list contacts.
+    pub async fn contacts(
+        &self,
+        account: &AccountId,
+    ) -> Result<Option<Vec<ImportedContact>>, ConnectorError> {
+        let id = self
+            .bridge_login_id(account)
+            .ok_or_else(|| ConnectorError::UnknownAccount {
+                account: account.0.clone(),
+            })?;
+        let Some(list) = self.client.contacts(id).await? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            list.contacts
+                .iter()
+                .filter_map(wire::imported_contact)
+                .collect(),
+        ))
     }
 
     fn account_id(&self, login_id: &str) -> AccountId {
