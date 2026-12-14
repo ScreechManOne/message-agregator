@@ -4,8 +4,9 @@ name: Build Windows
 #
 # - Pull requests, pushes to main, manual runs: build only. Download the installer from the
 #   "Agregator-setup" artifact of the run.
-# - Tag `vX.Y.Z`: build, sign the update package and publish a GitHub Release with the
-#   installer and `latest.json`, which installed apps poll for auto-update.
+# - Tag `vX.Y.Z`: build and publish a GitHub Release with the installer. With the updater secrets
+#   below it also signs the update package and uploads `latest.json` for auto-update; without
+#   them the build has no auto-update. A tag with a suffix (`v0.1.0-alpha.1`) is a pre-release.
 #
 # Secrets for releases (Settings > Secrets and variables > Actions), never stored in the repo:
 #   TAURI_SIGNING_PRIVATE_KEY            private updater key (`npx tauri signer generate`)
@@ -68,12 +69,19 @@ jobs:
       TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
     steps:
       - uses: actions/checkout@v7
-      - name: Check release secrets
+      - name: Check build variables
         shell: pwsh
+        env:
+          SERVER_URL: ${{ vars.MOST_SERVER_URL }}
         run: |
-          if (-not $env:TAURI_SIGNING_PRIVATE_KEY -or -not $env:TAURI_UPDATER_PUBKEY) {
-            Write-Error "Add TAURI_SIGNING_PRIVATE_KEY and TAURI_UPDATER_PUBKEY to the repository secrets."
+          if (-not $env:SERVER_URL) {
+            Write-Error "Add the Actions variable MOST_SERVER_URL (Settings > Secrets and variables > Actions > Variables)."
             exit 1
+          }
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:TAURI_UPDATER_PUBKEY) {
+            "UPDATER=1" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            Write-Host "Updater keys are not set: building without auto-update."
           }
       - uses: actions/setup-node@v7
         with:
@@ -88,6 +96,7 @@ jobs:
       # The updater section lives only in this generated overlay, so ordinary builds start
       # without the updater instead of failing on a missing key.
       - name: Write updater config
+        if: ${{ env.UPDATER == '1' }}
         working-directory: apps/desktop
         shell: pwsh
         run: |
@@ -111,8 +120,9 @@ jobs:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}
           releaseName: Agregator ${{ github.ref_name }}
-          releaseBody: "Установщик для Windows (Agregator-setup.exe). Установленные копии обновятся сами."
+          releaseBody: "Установщик для Windows (Agregator-setup.exe)."
           releaseDraft: false
-          prerelease: false
-          uploadUpdaterJson: true
-          args: --bundles nsis --config updater.conf.json
+          # Tags with a suffix (v0.1.0-alpha.1) are pre-releases.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          uploadUpdaterJson: ${{ env.UPDATER == '1' }}
+          args: --bundles nsis ${{ env.UPDATER == '1' && '--config updater.conf.json' || '' }}
