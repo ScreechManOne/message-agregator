@@ -4,6 +4,16 @@ import type { CoreClient } from "./client";
 
 export function createTauriCore(): CoreClient {
   return {
+    themes: {
+      listInstalled: () => commands.listInstalledThemes(),
+      browse: () => commands.browseThemes(),
+      install: (id) => commands.installTheme(id),
+      uninstall: async (id) => {
+        await commands.uninstallTheme(id);
+      },
+      css: (id) => commands.themeCss(id),
+      linkLocal: (path) => commands.linkLocalTheme(path),
+    },
     loginServer: (login) => commands.loginServer(login),
     listConversations: (filter) => commands.listConversations(filter),
     getTimeline: (conversation, before, limit) => commands.getTimeline(conversation, before, limit),

@@ -13,6 +13,7 @@ import type {
 } from "../bindings/types";
 import type { CoreClient, LoginInput } from "./client";
 import { mockMedia } from "./mockMedia";
+import { createMockThemes } from "./mockThemes";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -222,6 +223,7 @@ export function createMockCore(now: number = Date.now()): CoreClient {
   let loginCounter = 0;
 
   return {
+    themes: createMockThemes(),
     async loginServer(login) {
       if (!login.password) throw { code: "invalid_input", message: "Введите пароль" };
       return { user: "u1", display_name: login.email.split("@")[0] ?? "user", server_url: login.server_url };

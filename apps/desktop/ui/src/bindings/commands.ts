@@ -43,6 +43,18 @@ export const commands = {
 	checkForUpdates: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo_Serialize | null>("check_for_updates", undefined, options),
 	/** Downloads and installs the new version, then restarts the app. */
 	installUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<null>("install_update", undefined, options),
+	/** Themes installed on this computer. */
+	listInstalledThemes: (options?: InvokeOptions) => __TAURI_INVOKE<InstalledTheme_Serialize[]>("list_installed_themes", undefined, options),
+	/** Reads the community list and every theme's manifest and preview. */
+	browseThemes: (options?: InvokeOptions) => __TAURI_INVOKE<CatalogItem_Serialize[]>("browse_themes", undefined, options),
+	/** Installs or updates a community theme by its registry id. */
+	installTheme: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<InstalledTheme_Serialize>("install_theme", { id }, options),
+	/** Removes an installed theme (a local theme only loses its link). */
+	uninstallTheme: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("uninstall_theme", { id }, options),
+	/** Checked CSS of an installed theme; the interface puts it into one `<style>` element. */
+	themeCss: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("theme_css", { id }, options),
+	/** Links a theme folder the author is working on. */
+	linkLocalTheme: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<InstalledTheme_Serialize>("link_local_theme", { path }, options),
 };
 
 /** Events */
@@ -158,6 +170,37 @@ export type Attachment_Serialize = {
 	height: number | null,
 	/**  Duration in milliseconds for audio and video. */
 	duration_ms: number | null,
+};
+
+/**  A line of the theme browser. */
+export type CatalogItem = CatalogItem_Serialize | CatalogItem_Deserialize;
+
+/**  A line of the theme browser. */
+export type CatalogItem_Deserialize = {
+	/**  Registry id. */
+	id: string,
+	/**  `owner/name`. */
+	repo: string,
+	/**  Manifest, absent when the repository could not be read. */
+	manifest?: ThemeManifest_Deserialize | null,
+	/**  Why the manifest is absent. */
+	error?: string | null,
+	/**  Preview as a `data:` URL, when the repository has a `screenshot.png` or `.jpg`. */
+	screenshot?: string | null,
+};
+
+/**  A line of the theme browser. */
+export type CatalogItem_Serialize = {
+	/**  Registry id. */
+	id: string,
+	/**  `owner/name`. */
+	repo: string,
+	/**  Manifest, absent when the repository could not be read. */
+	manifest: ThemeManifest_Serialize | null,
+	/**  Why the manifest is absent. */
+	error: string | null,
+	/**  Preview as a `data:` URL, when the repository has a `screenshot.png` or `.jpg`. */
+	screenshot: string | null,
 };
 
 /**  One login of the user in one service (a mailbox, a Telegram account, a Discord account...). */
@@ -629,6 +672,29 @@ export type Identity_Serialize = {
 	handle: string | null,
 };
 
+/**  An installed theme as the interface sees it. */
+export type InstalledTheme = InstalledTheme_Serialize | InstalledTheme_Deserialize;
+
+/**  An installed theme as the interface sees it. */
+export type InstalledTheme_Deserialize = {
+	/**  Folder name. */
+	id: string,
+	/**  Validated manifest. */
+	manifest: ThemeManifest_Deserialize,
+	/**  Origin. */
+	source: ThemeSource_Deserialize,
+};
+
+/**  An installed theme as the interface sees it. */
+export type InstalledTheme_Serialize = {
+	/**  Folder name. */
+	id: string,
+	/**  Validated manifest. */
+	manifest: ThemeManifest_Serialize,
+	/**  Origin. */
+	source: ThemeSource_Serialize,
+};
+
 /**  Identifier of a login in progress, issued by [`Connector::start_login`](crate::Connector::start_login). */
 export type LoginId = string;
 
@@ -874,6 +940,13 @@ export type Message_Serialize = {
 	/**  Delivery status. */
 	status: DeliveryStatus,
 };
+
+/**  Color scheme a theme supports. */
+export type Mode = 
+/**  Light interface. */
+"light" | 
+/**  Dark interface. */
+"dark";
 
 /**  Kind of a system notice inside a conversation. */
 export type NoticeKind = 
@@ -1234,6 +1307,11 @@ export type ShellSettings_Deserialize = {
 	notifications?: NotifySettings_Deserialize,
 	/**  Start with the system, hidden in the tray. */
 	autostart?: boolean,
+	/**
+	 *  Address of the community theme list. Empty means the built-in default
+	 *  (`most_themes::fetch::DEFAULT_REGISTRY_URL`).
+	 */
+	theme_registry_url?: string,
 };
 
 /**  Everything the user can change about the desktop shell. */
@@ -1242,6 +1320,69 @@ export type ShellSettings_Serialize = {
 	notifications: NotifySettings_Serialize,
 	/**  Start with the system, hidden in the tray. */
 	autostart: boolean,
+	/**
+	 *  Address of the community theme list. Empty means the built-in default
+	 *  (`most_themes::fetch::DEFAULT_REGISTRY_URL`).
+	 */
+	theme_registry_url: string,
+};
+
+/**  Parsed and validated manifest. */
+export type ThemeManifest = ThemeManifest_Serialize | ThemeManifest_Deserialize;
+
+/**  Parsed and validated manifest. */
+export type ThemeManifest_Deserialize = {
+	/**  Display name, 1 to 60 characters. */
+	name: string,
+	/**  Version `MAJOR.MINOR.PATCH`. */
+	version: string,
+	/**  Author name, 1 to 60 characters. */
+	author: string,
+	/**  Oldest app version the theme works with, `MAJOR.MINOR.PATCH`. */
+	minAppVersion: string,
+	/**  Supported color schemes, at least one. */
+	modes: Mode[],
+	/**  Short description, up to 280 characters. */
+	description?: string,
+};
+
+/**  Parsed and validated manifest. */
+export type ThemeManifest_Serialize = {
+	/**  Display name, 1 to 60 characters. */
+	name: string,
+	/**  Version `MAJOR.MINOR.PATCH`. */
+	version: string,
+	/**  Author name, 1 to 60 characters. */
+	author: string,
+	/**  Oldest app version the theme works with, `MAJOR.MINOR.PATCH`. */
+	minAppVersion: string,
+	/**  Supported color schemes, at least one. */
+	modes: Mode[],
+	/**  Short description, up to 280 characters. */
+	description: string,
+};
+
+/**  Where an installed theme came from. */
+export type ThemeSource = ThemeSource_Serialize | ThemeSource_Deserialize;
+
+/**  Where an installed theme came from. */
+export type ThemeSource_Deserialize = {
+	/**  `owner/name` of the community repository. */
+	repo?: string | null,
+	/**  Branch, tag or commit used for the download. */
+	ref?: string | null,
+	/**  Folder on this computer, for a theme under development. */
+	local_path?: string | null,
+};
+
+/**  Where an installed theme came from. */
+export type ThemeSource_Serialize = {
+	/**  `owner/name` of the community repository. */
+	repo: string | null,
+	/**  Branch, tag or commit used for the download. */
+	ref: string | null,
+	/**  Folder on this computer, for a theme under development. */
+	local_path: string | null,
 };
 
 /**  Page of conversation history, newest messages last. */

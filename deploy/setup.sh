@@ -86,6 +86,12 @@ if [ -n "$DOMAIN" ]; then
   set_env CADDY_SITE_ADDRESS "$DOMAIN"
 fi
 [ -n "$ADMIN" ] && set_env BRIDGE_ADMIN_USER "$ADMIN"
+if [ -n "$TG_ID" ]; then
+  case "$TG_ID" in *[!0-9]*) die "--telegram-api-id must be a number" ;; esac
+fi
+if [ -n "$TG_HASH" ]; then
+  case "$TG_HASH" in *[!0-9A-Za-z]*) die "--telegram-api-hash must be letters and digits only" ;; esac
+fi
 [ -n "$TG_ID" ] && set_env TELEGRAM_API_ID "$TG_ID"
 [ -n "$TG_HASH" ] && set_env TELEGRAM_API_HASH "$TG_HASH"
 
@@ -164,6 +170,21 @@ for name in telegram whatsapp discord slack; do
       "${up}_PROVISIONING_SECRET=${!prov_var}" \
       "TELEGRAM_API_ID=${TELEGRAM_API_ID:-0}" "TELEGRAM_API_HASH=${TELEGRAM_API_HASH:-}" \
       | write_file "$dir/config.yaml" 666
+  fi
+
+  # api_id/api_hash can be supplied after the first run: update them in the existing config
+  # in place, keeping every other generated value (tokens, passwords).
+  if [ "$name" = telegram ] && [ -n "${TELEGRAM_API_ID:-}" ] && [ -n "${TELEGRAM_API_HASH:-}" ]; then
+    sed -e "s|^\([[:space:]]*api_id:\).*|\1 ${TELEGRAM_API_ID}|" \
+        -e "s|^\([[:space:]]*api_hash:\).*|\1 \"${TELEGRAM_API_HASH}\"|" \
+        "$dir/config.yaml" > "$dir/config.yaml.new"
+    if cmp -s "$dir/config.yaml.new" "$dir/config.yaml"; then
+      rm -f "$dir/config.yaml.new"
+    else
+      cat "$dir/config.yaml.new" > "$dir/config.yaml"
+      rm -f "$dir/config.yaml.new"
+      echo "Updated Telegram api_id/api_hash in $dir/config.yaml"
+    fi
   fi
 done
 
