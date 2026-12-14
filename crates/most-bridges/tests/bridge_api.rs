@@ -479,6 +479,30 @@ async fn check_flows_reports_missing_ones() {
     let c = BridgeConnector::new(config(ServiceKind::Telegram, &base)).unwrap();
     // The fixture bridge offers qr and phone, Most expects the same.
     assert!(c.check_flows().await.unwrap().is_empty());
-    let d = BridgeConnector::new(config(ServiceKind::Discord, &base)).unwrap();
-    assert_eq!(d.check_flows().await.unwrap().len(), 2);
+    // Slack offers `token` and `email` in Most, the fixture bridge only lists two other flows.
+    let s = BridgeConnector::new(config(ServiceKind::Slack, &base)).unwrap();
+    assert_eq!(s.check_flows().await.unwrap().len(), 2);
+}
+
+/// Flow ids of the pinned bridge versions, read from their sources (login.go and friends).
+/// If a bridge update changes them, this table and `networks::login_flows` change together.
+#[test]
+fn flow_ids_exist_in_the_pinned_bridges() {
+    let pinned: [(ServiceKind, &[&str]); 3] = [
+        (
+            ServiceKind::Telegram,
+            &["phone", "qr", "bot", "manual"], // mautrix-telegram v0.2611.0
+        ),
+        (ServiceKind::WhatsApp, &["qr", "phone"]), // mautrix-whatsapp v0.2611.0
+        (ServiceKind::Slack, &["email", "token", "app"]), // mautrix-slack v0.2611.0
+    ];
+    for (service, ids) in pinned {
+        for flow in networks::login_flows(service).unwrap() {
+            assert!(
+                ids.contains(&flow.id.0.as_str()),
+                "{service:?} {}",
+                flow.id.0
+            );
+        }
+    }
 }

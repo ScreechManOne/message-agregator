@@ -170,8 +170,10 @@ const ROUND_MAX_SIDE: u32 = 640;
 const ROUND_MAX_MS: u32 = 60_000;
 
 /// Decides how a video is played: bridges mark round messages and GIFs with vendor flags in
-/// `info` (mautrix: `fi.mau.telegram.round_message`, `fi.mau.gif`, `fi.mau.autoplay`,
-/// `fi.mau.loop`, `fi.mau.no_audio`). Without flags a square clip up to a minute long is
+/// `info` (mautrix-telegram v0.2611.0 writes `fi.mau.telegram.round_message` for round
+/// messages and `fi.mau.telegram.gif` plus the generic `fi.mau.gif`, `fi.mau.loop`,
+/// `fi.mau.autoplay` and `fi.mau.no_audio` for animations; mautrix-whatsapp and
+/// mautrix-discord only write `fi.mau.gif`). Without flags a square clip up to a minute long is
 /// taken for a round message, because that is what Telegram produces.
 pub fn video_kind(content: &Value, attachment: &Attachment) -> VideoKind {
     let flag = |key: &str| {
@@ -183,7 +185,10 @@ pub fn video_kind(content: &Value, attachment: &Attachment) -> VideoKind {
     if flag("fi.mau.telegram.round_message") || flag("fi.mau.round_message") {
         return VideoKind::Round;
     }
-    if flag("fi.mau.gif") || (flag("fi.mau.loop") && flag("fi.mau.no_audio")) {
+    if flag("fi.mau.gif")
+        || flag("fi.mau.telegram.gif")
+        || (flag("fi.mau.loop") && flag("fi.mau.no_audio"))
+    {
         return VideoKind::Gif;
     }
     if let (Some(w), Some(h)) = (attachment.width, attachment.height) {
@@ -502,6 +507,27 @@ mod tests {
         );
         assert_eq!(
             kind(video(json!({"fi.mau.gif": true}), 480, 270, 3000)),
+            VideoKind::Gif
+        );
+        // The exact flags mautrix-telegram writes for an animation (tomatrix.go).
+        assert_eq!(
+            kind(video(
+                json!({
+                    "fi.mau.gif": true,
+                    "fi.mau.telegram.gif": true,
+                    "fi.mau.loop": true,
+                    "fi.mau.autoplay": true,
+                    "fi.mau.hide_controls": true,
+                    "fi.mau.no_audio": true
+                }),
+                480,
+                480,
+                3000
+            )),
+            VideoKind::Gif
+        );
+        assert_eq!(
+            kind(video(json!({"fi.mau.telegram.gif": true}), 480, 480, 3000)),
             VideoKind::Gif
         );
         assert_eq!(

@@ -79,7 +79,7 @@ services:
   mautrix-telegram:
     <<: *bridge
     profiles: [telegram]
-    image: ${MAUTRIX_TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:latest}
+    image: ${MAUTRIX_TELEGRAM_IMAGE:-dock.mau.dev/mautrix/telegram:v0.2611.0}
     volumes:
       - ./data/mautrix-telegram:/data
     healthcheck:
@@ -91,7 +91,7 @@ services:
 
   mautrix-whatsapp:
     <<: *bridge
-    image: ${MAUTRIX_WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:latest}
+    image: ${MAUTRIX_WHATSAPP_IMAGE:-dock.mau.dev/mautrix/whatsapp:v0.2611.0}
     volumes:
       - ./data/mautrix-whatsapp:/data
     healthcheck:
@@ -103,7 +103,7 @@ services:
 
   mautrix-discord:
     <<: *bridge
-    image: ${MAUTRIX_DISCORD_IMAGE:-dock.mau.dev/mautrix/discord:latest}
+    image: ${MAUTRIX_DISCORD_IMAGE:-dock.mau.dev/mautrix/discord:v0.7.7}
     volumes:
       - ./data/mautrix-discord:/data
     healthcheck:
@@ -115,7 +115,7 @@ services:
 
   mautrix-slack:
     <<: *bridge
-    image: ${MAUTRIX_SLACK_IMAGE:-dock.mau.dev/mautrix/slack:latest}
+    image: ${MAUTRIX_SLACK_IMAGE:-dock.mau.dev/mautrix/slack:v0.2611.0}
     volumes:
       - ./data/mautrix-slack:/data
     healthcheck:

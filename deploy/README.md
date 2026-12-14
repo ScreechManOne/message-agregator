@@ -7,7 +7,7 @@
 | `caddy` | Обратный прокси, автоматический HTTPS. Единственный сервис, у которого есть порт наружу: **443**. |
 | `tuwunel` | Matrix-сервер (Rust). Хранит данные во встроенной RocksDB. Федерация выключена. |
 | `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
-| `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (bridgev2), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
+| `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (Telegram, WhatsApp, Slack на bridgev2, Discord на прежнем формате), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
 | `most-api`, `connector-email` | Мост-API и коннектор почты. Включаются профилем `most`, когда появятся их Dockerfile (пакеты 2 и 3). |
 
 Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
@@ -74,3 +74,16 @@ docker compose pull && docker compose up -d
 - В репозитории нет ни доменов, ни адресов серверов, ни секретов: всё генерируется на вашем сервере.
 - `docker compose` не публикует PostgreSQL и порты мостов.
 - Шифрование мостов выключено (Tuwunel и мосты без E2BE); включение обсуждается отдельно.
+
+## Версии мостов
+
+Образы закреплены на версиях, по исходникам которых сверены шаги входа и поля медиа (`crates/most-bridges`, `most-core::timeline`):
+
+| Мост | Версия | Что сверено |
+|---|---|---|
+| mautrix-telegram | v0.2611.0 | потоки входа `phone`, `qr`, `bot`, `manual`; флаги `fi.mau.telegram.round_message`, `fi.mau.telegram.gif`, `fi.mau.gif` |
+| mautrix-whatsapp | v0.2611.0 | потоки `qr`, `phone` |
+| mautrix-slack | v0.2611.0 | потоки `email`, `token`, `app` |
+| mautrix-discord | v0.7.7 | старый provisioning `/_matrix/provision/v1`: `login/qr` (WebSocket), `login/token`, `ping`, `logout` |
+
+Чтобы обновить мост: поменяйте тег в `.env`, прочитайте `login.go` (или `provisioning.go` у Discord) нового тега, обновите таблицу в тесте `flow_ids_exist_in_the_pinned_bridges` и только потом `docker compose pull`.

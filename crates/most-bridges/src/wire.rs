@@ -36,6 +36,9 @@ pub struct WireField {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    /// bridgev2 marks fields the user may leave empty.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -213,7 +216,7 @@ pub fn translate_step(step: &WireStep) -> Result<Translated, TranslateError> {
                         f.name.clone()
                     },
                     kind: field_kind(&f.kind),
-                    required: true,
+                    required: !f.optional,
                 })
                 .collect();
             Ok(Translated::Step(
