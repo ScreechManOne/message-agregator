@@ -36,12 +36,13 @@ jobs:
           rm -rf /tmp/dc && cp -r deploy /tmp/dc && cd /tmp/dc
           ./setup.sh --domain example.test --no-start
           cfg=data/mautrix-telegram/config.yaml
-          grep -q 'api_id: 0$' "$cfg"
-          as_before="$(grep -c "$(grep '^TELEGRAM_AS_TOKEN=' .env | cut -d= -f2)" "$cfg")"
+          grep -q 'api_id: 0$' "$cfg" || { echo 'cfg:'; cat "$cfg"; exit 1; }
+          strip() { grep -v -E '^[[:space:]]*api_(id|hash):' "$cfg"; }
+          strip > /tmp/others.before
           ./setup.sh --telegram-api-id 12345 --telegram-api-hash 0123456789abcdef --no-start
           grep -q 'api_id: 12345$' "$cfg"
           grep -q 'api_hash: "0123456789abcdef"$' "$cfg"
-          [ "$as_before" = "$(grep -c "$(grep '^TELEGRAM_AS_TOKEN=' .env | cut -d= -f2)" "$cfg")" ]
+          strip | cmp - /tmp/others.before
           ./setup.sh --telegram-api-id 777 --telegram-api-hash fedcba --no-start
           grep -q 'api_id: 777$' "$cfg"
           grep -q 'api_hash: "fedcba"$' "$cfg"
