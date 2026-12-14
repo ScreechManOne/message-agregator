@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "deploy/**"
+      - "crates/most-email-bridge/**"
       - ".github/workflows/deploy-check.yml"
   push:
     branches: [main]
     paths:
       - "deploy/**"
+      - "crates/most-email-bridge/**"
       - ".github/workflows/deploy-check.yml"
   workflow_dispatch:
 
@@ -55,7 +57,8 @@ jobs:
 
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The first run builds the e-mail bridge image from source.
+    timeout-minutes: 45
     env:
       COMPOSE_FILE: docker-compose.yml:docker-compose.ci.yml
     steps:

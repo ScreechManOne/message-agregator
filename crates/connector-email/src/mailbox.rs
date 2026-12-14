@@ -251,6 +251,15 @@ impl MailboxHandle {
             });
         }
 
+        self.send_mail(out).await
+    }
+
+    /// Sends an already prepared mail (headers, recipients and files set by the caller) and
+    /// returns it as stored in the conversation.
+    ///
+    /// For consumers that keep their own record of past mail, such as the Matrix bridge,
+    /// and so cannot rely on the in-memory headers of [`MailboxHandle::send`] after a restart.
+    pub async fn send_mail(&self, out: OutMail) -> Result<Message, MailError> {
         let id = smtp::send(&self.cfg, &out).await?;
 
         let parsed = ParsedEmail {
