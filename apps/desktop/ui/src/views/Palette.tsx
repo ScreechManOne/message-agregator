@@ -18,6 +18,7 @@ export function Palette() {
   const close = () => s.setPaletteOpen(false);
   const commands = (): Item[] => [
     { id: "connect", label: t("palette.connect"), run: () => s.setWizardOpen(true) },
+    ...(s.core.openQuickReply ? [{ id: "quick", label: t("palette.quick"), run: () => void s.core.openQuickReply?.() }] : []),
     { id: "dark", label: t("palette.darkTheme"), run: () => s.setTheme("dark") },
     { id: "light", label: t("palette.lightTheme"), run: () => s.setTheme("light") },
     { id: "analytics", label: t("nav.analytics"), run: () => s.setSpace("analytics") },
