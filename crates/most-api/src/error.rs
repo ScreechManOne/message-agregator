@@ -33,6 +33,9 @@ pub enum ApiError {
     /// A connector refused or failed.
     #[error(transparent)]
     Connector(#[from] ConnectorError),
+    /// Too many wrong passwords; try again after the given number of seconds.
+    #[error("too many attempts, try again later")]
+    TooManyRequests(u64),
     /// Unexpected failure. The details go to the log, never to the client.
     #[error("internal error")]
     Internal(String),
@@ -56,6 +59,11 @@ impl ApiError {
             Self::InvalidCredentials => (
                 StatusCode::UNAUTHORIZED,
                 "invalid_credentials",
+                self.to_string(),
+            ),
+            Self::TooManyRequests(_) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_requests",
                 self.to_string(),
             ),
             Self::EmailTaken => (StatusCode::CONFLICT, "email_taken", self.to_string()),
@@ -126,13 +134,25 @@ impl IntoResponse for ApiError {
             }
             _ => {}
         }
+        let retry_after = match &self {
+            Self::TooManyRequests(seconds) => Some(*seconds),
+            _ => None,
+        };
         let (status, code, message) = self.parts();
-        (
+        let mut response = (
             status,
             Json(Body {
                 error: Detail { code, message },
             }),
         )
-            .into_response()
+            .into_response();
+        if let Some(seconds) = retry_after
+            && let Ok(value) = axum::http::HeaderValue::from_str(&seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
     }
 }

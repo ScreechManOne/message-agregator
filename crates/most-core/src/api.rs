@@ -10,7 +10,9 @@
 mod stub;
 
 use async_trait::async_trait;
-use most_connector::{ConnectorError, FlowId, LoginId, LoginInput, LoginSession, LoginStep};
+use most_connector::{
+    Capabilities, ConnectorError, FlowId, LoginFlow, LoginId, LoginInput, LoginSession, LoginStep,
+};
 use most_types::{
     AccountId, ConnectedAccount, ConnectionState, Contact, ContactId, Conversation,
     ConversationFilter, ConversationId, DeliveryStatus, ExportFormat, ExportResult, Folder,
@@ -99,6 +101,51 @@ pub struct ServerLogin {
     /// Account password.
     pub password: String,
 }
+
+/// A messenger the server can connect, with the ways to log in to it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ServiceOffer {
+    /// The service.
+    pub service: ServiceKind,
+    /// Whether the user's plan includes it.
+    pub allowed: bool,
+    /// What the service supports.
+    pub capabilities: Capabilities,
+    /// Login flows in display order.
+    pub login_flows: Vec<LoginFlow>,
+}
+
+/// What the user does with a conversation in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ConversationAction {
+    /// Pins or unpins the conversation.
+    Pin {
+        /// New state.
+        pinned: bool,
+    },
+    /// Moves the conversation to the archive or back. Archived conversations carry the
+    /// `archived` folder id.
+    Archive {
+        /// New state.
+        archived: bool,
+    },
+    /// Hides the conversation until the time (`None` ends the snooze). Snoozed conversations
+    /// carry the `snoozed` folder id until the time comes.
+    Snooze {
+        /// When the conversation comes back.
+        until: Option<TimestampMs>,
+    },
+    /// Accepts a request: joins the conversation.
+    Accept,
+    /// Declines a request: leaves the conversation, it disappears from the list.
+    Decline,
+}
+
+/// Folder id carried by archived conversations.
+pub const ARCHIVED_FOLDER: &str = "archived";
+/// Folder id carried by snoozed conversations.
+pub const SNOOZED_FOLDER: &str = "snoozed";
 
 /// The logged-in Most user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -198,6 +245,30 @@ pub trait CoreApi: Send + Sync {
     /// Logs in to the Most server and starts syncing.
     async fn login_server(&self, login: ServerLogin) -> CoreResult<SessionInfo>;
 
+    /// The saved session of the user, `None` when the app has to show the login screen.
+    async fn current_session(&self) -> CoreResult<Option<SessionInfo>>;
+
+    /// Logs out: stops syncing and forgets the session and the local data of the account.
+    async fn logout_server(&self) -> CoreResult<()>;
+
+    /// Creates a Most account on the server and logs in with it.
+    async fn register_server(&self, login: ServerLogin) -> CoreResult<SessionInfo> {
+        self.login_server(login).await
+    }
+
+    /// Lists the messengers the server can connect with their login flows.
+    async fn list_services(&self) -> CoreResult<Vec<ServiceOffer>> {
+        Ok(Vec::new())
+    }
+
+    /// Pins, archives or snoozes a conversation, accepts or declines a request. Returns the
+    /// conversation after the change, `None` when it is gone (declined).
+    async fn update_conversation(
+        &self,
+        conversation: ConversationId,
+        action: ConversationAction,
+    ) -> CoreResult<Option<Conversation>>;
+
     /// Lists conversations, newest activity first (pinned first).
     async fn list_conversations(&self, filter: ConversationFilter)
     -> CoreResult<Vec<Conversation>>;
@@ -289,6 +360,9 @@ pub fn register_types(types: specta::Types) -> specta::Types {
         .register::<CoreError>()
         .register::<ServerLogin>()
         .register::<SessionInfo>()
+        .register::<ServiceOffer>()
+        .register::<ConversationAction>()
+        .register::<LoginInput>()
         .register::<MediaVariant>()
         .register::<MediaFile>()
         .register::<CoreEvent>()

@@ -15,6 +15,7 @@ publish = false
 most-types = { path = "crates/most-types" }
 most-connector = { path = "crates/most-connector" }
 most-analytics = { path = "crates/most-analytics" }
+most-bridges = { path = "crates/most-bridges" }
 most-core = { path = "crates/most-core" }
 most-themes = { path = "crates/most-themes" }
 connector-email = { path = "crates/connector-email" }

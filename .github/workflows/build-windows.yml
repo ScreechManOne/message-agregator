@@ -44,6 +44,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build installer
         uses: tauri-apps/tauri-action@v1
+        env:
+          # Address of the server, baked into the app. It is never shown to the user.
+          MOST_SERVER_URL: ${{ vars.MOST_SERVER_URL }}
         with:
           projectPath: apps/desktop
           args: --bundles nsis
@@ -103,6 +106,7 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MOST_SERVER_URL: ${{ vars.MOST_SERVER_URL }}
         with:
           projectPath: apps/desktop
           tagName: ${{ github.ref_name }}

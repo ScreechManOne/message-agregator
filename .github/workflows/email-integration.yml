@@ -1,14 +1,16 @@
-name: Email connector integration
+name: Email integration
 
 on:
   pull_request:
     paths:
       - "crates/connector-email/**"
+      - "crates/most-email-bridge/**"
       - ".github/workflows/email-integration.yml"
   push:
     branches: [main]
     paths:
       - "crates/connector-email/**"
+      - "crates/most-email-bridge/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,9 +21,23 @@ permissions:
 
 jobs:
   greenmail:
-    name: IMAP IDLE and SMTP against GreenMail
+    name: IMAP IDLE, SMTP and the Matrix bridge against GreenMail
     runs-on: ubuntu-latest
+    # The bridge tests create a throwaway database each (#[sqlx::test]).
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       greenmail:
         image: greenmail/standalone:2.1.18
         env:
@@ -32,6 +48,8 @@ jobs:
         ports:
           - 3025:3025
           - 3143:3143
+          # REST API: the bridge tests create a user whose login is the full address.
+          - 8080:8080
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -39,7 +57,7 @@ jobs:
       - name: Wait for GreenMail
         run: |
           for i in $(seq 1 60); do
-            (echo > /dev/tcp/127.0.0.1/3143) 2>/dev/null && (echo > /dev/tcp/127.0.0.1/3025) 2>/dev/null && exit 0
+            (echo > /dev/tcp/127.0.0.1/3143) 2>/dev/null && (echo > /dev/tcp/127.0.0.1/3025) 2>/dev/null && (echo > /dev/tcp/127.0.0.1/8080) 2>/dev/null && exit 0
             sleep 1
           done
           echo "GreenMail did not start" >&2
@@ -47,4 +65,4 @@ jobs:
       - name: Test
         env:
           GREENMAIL_HOST: 127.0.0.1
-        run: cargo test -p connector-email --locked -- --nocapture
+        run: cargo test -p connector-email -p most-email-bridge --locked -- --nocapture

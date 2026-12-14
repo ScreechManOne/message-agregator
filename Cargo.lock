@@ -4207,8 +4207,10 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "most-analytics",
+ "most-bridges",
  "most-connector",
  "most-types",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4255,6 +4257,7 @@ name = "most-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
  "image",
  "matrix-sdk",
@@ -4264,6 +4267,7 @@ dependencies = [
  "most-analytics",
  "most-connector",
  "most-types",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "specta",
@@ -4274,6 +4278,36 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "most-email-bridge"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.23.1",
+ "chacha20poly1305",
+ "connector-email",
+ "futures",
+ "getrandom 0.3.4",
+ "http-body-util",
+ "most-analytics",
+ "most-connector",
+ "most-types",
+ "quick-xml",
+ "reqwest 0.12.28",
+ "ruma",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

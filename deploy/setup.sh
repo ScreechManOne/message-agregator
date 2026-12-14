@@ -103,9 +103,31 @@ for v in POSTGRES_PASSWORD REGISTRATION_TOKEN \
   TELEGRAM_AS_TOKEN TELEGRAM_HS_TOKEN TELEGRAM_PROVISIONING_SECRET \
   WHATSAPP_AS_TOKEN WHATSAPP_HS_TOKEN WHATSAPP_PROVISIONING_SECRET \
   DISCORD_AS_TOKEN DISCORD_HS_TOKEN DISCORD_PROVISIONING_SECRET \
-  SLACK_AS_TOKEN SLACK_HS_TOKEN SLACK_PROVISIONING_SECRET; do
+  SLACK_AS_TOKEN SLACK_HS_TOKEN SLACK_PROVISIONING_SECRET \
+  PG_EMAIL_PASSWORD EMAIL_AS_TOKEN EMAIL_HS_TOKEN EMAIL_PROVISIONING_SECRET EMAIL_SECRET_KEY; do
   [ -n "$(get_env "$v")" ] || set_env "$v" "$(random_secret)"
 done
+
+# Bridge image tags: an .env made by an older setup.sh holds the old default `:latest` (or no
+# line at all). Those move to the pinned versions of .env.example. A tag the operator chose
+# themselves is never touched, and secrets are not involved.
+for v in MAUTRIX_TELEGRAM_IMAGE MAUTRIX_WHATSAPP_IMAGE MAUTRIX_DISCORD_IMAGE MAUTRIX_SLACK_IMAGE; do
+  pinned="$(sed -n "s/^$v=//p" .env.example | head -n1)"
+  current="$(get_env "$v")"
+  case "$current" in
+    ""|*:latest) [ -z "$pinned" ] || [ "$current" = "$pinned" ] || set_env "$v" "$pinned" ;;
+  esac
+done
+
+# Key that encrypts messenger tokens in the Most API database (32 random bytes, base64).
+if [ -z "$(get_env MOST_API_SECRET_KEY)" ]; then
+  if command -v openssl >/dev/null 2>&1; then
+    key="$(openssl rand -base64 32)"
+  else
+    key="$(head -c 32 /dev/urandom | base64)"
+  fi
+  set_env MOST_API_SECRET_KEY "$key"
+fi
 
 # Telegram bridge starts only with credentials.
 if [ -n "$(get_env TELEGRAM_API_ID)" ] && [ -n "$(get_env TELEGRAM_API_HASH)" ]; then
@@ -191,11 +213,42 @@ done
 # Bring bridge configs that already exist in line with the chat-import settings.
 bash scripts/tune-bridge-config.sh
 
+# The e-mail bridge is not a mautrix bridge: it has no config file, only a registration.
+# Its settings come from .env through docker-compose.yml.
+render config/bridges/email-registration.yaml.tmpl \
+  "AS_TOKEN=${EMAIL_AS_TOKEN}" "HS_TOKEN=${EMAIL_HS_TOKEN}" "DOMAIN_RE=$DOMAIN_RE" \
+  | write_file "data/appservices/email.yaml" 644
+
 docker compose config -q
 echo "Configuration is ready."
 
+# init-databases.sh creates the databases only on the first start of an empty volume. A server
+# that was installed before the e-mail bridge existed gets its database here instead. Safe to
+# repeat: nothing is created twice and the role password is kept in step with .env.
+ensure_database() { # name password
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v "name=$1" -v "pass=$2" <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'name', :'pass')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'name') \gexec
+SELECT format('ALTER ROLE %I PASSWORD %L', :'name', :'pass') \gexec
+SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8'' LC_COLLATE ''C'' LC_CTYPE ''C'' TEMPLATE template0', :'name', :'name')
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+SQL
+}
+
 if [ "$START" = 1 ]; then
   docker compose pull --ignore-buildable
+  ensure_database most_email "$PG_EMAIL_PASSWORD"
+  # The database of the Most API (older servers were set up before it existed).
+  ensure_database most "$PG_MOST_PASSWORD"
+  # The e-mail bridge image is built from this repository (the first build takes a few
+  # minutes); with EMAIL_BRIDGE_IMAGE pointing elsewhere it is pulled instead.
+  if [ "${EMAIL_BRIDGE_IMAGE:-most-email-bridge:local}" = "most-email-bridge:local" ]; then
+    docker compose build most-email-bridge
+  else
+    docker compose pull most-email-bridge
+  fi
   docker compose up -d --wait --wait-timeout 300
   echo
   echo "Server is up: https://${MATRIX_DOMAIN}"

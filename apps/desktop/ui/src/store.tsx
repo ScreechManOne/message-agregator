@@ -12,11 +12,13 @@ import type {
   AccountId,
   ConnectedAccount,
   Conversation,
+  ConversationAction,
   ConversationId,
   CoreEvent,
   Folder,
   Message,
   ServiceKind,
+  SessionInfo,
 } from "./bindings/types";
 import { t } from "./i18n";
 import { applyThemeCss, resolveMode } from "./themeApply";
@@ -49,11 +51,7 @@ function createAppStore(core: CoreClient) {
   const [listWidth, setListWidth] = createSignal(Number(load("most.listWidth", "320")));
   const [panelWidth, setPanelWidth] = createSignal(Number(load("most.panelWidth", "280")));
   const [viewport, setViewport] = createSignal(window.innerWidth);
-  // Local-only state until the core gets commands for it.
-  const [archived, setArchived] = createSignal<Set<ConversationId>>(new Set());
-  const [snoozed, setSnoozed] = createSignal<Set<ConversationId>>(new Set());
-  const [pinOverride, setPinOverride] = createSignal<Map<ConversationId, boolean>>(new Map());
-  const [accepted, setAccepted] = createSignal<Set<ConversationId>>(new Set());
+  const [session, setSession] = createSignal<SessionInfo | null>(null);
   const [mobileChatOpen, setMobileChatOpen] = createSignal(false);
 
   const onResize = () => setViewport(window.innerWidth);
@@ -65,14 +63,16 @@ function createAppStore(core: CoreClient) {
   const needsAccountLabel = (service: ServiceKind) =>
     accounts().filter((a) => a.service === service).length > 1;
 
-  const isPinned = (c: Conversation) => pinOverride().get(c.id) ?? c.pinned;
-  const isRequest = (c: Conversation) => c.is_request && !accepted().has(c.id);
+  const isPinned = (c: Conversation) => c.pinned;
+  const isRequest = (c: Conversation) => c.is_request;
+  /** Archived and snoozed chats carry these folder ids from the core. */
+  const isHidden = (c: Conversation) => c.folders.includes("archived") || c.folders.includes("snoozed");
 
   const visible = createMemo(() => {
     const sp = space();
     return conversations()
       .filter((c) => {
-        if (archived().has(c.id) || snoozed().has(c.id)) return false;
+        if (isHidden(c)) return false;
         if (sp === "requests") return isRequest(c);
         if (isRequest(c)) return false;
         if (serviceFilter() && c.service !== serviceFilter()) return false;
@@ -81,7 +81,6 @@ function createAppStore(core: CoreClient) {
         if (unreadOnly() && c.unread_count === 0) return false;
         return true;
       })
-      // eslint-disable-next-line solid/reactivity
       .sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)) || b.last_activity - a.last_activity);
   });
 
@@ -98,6 +97,33 @@ function createAppStore(core: CoreClient) {
 
   async function refreshAccounts() {
     setAccounts(await core.listAccounts());
+  }
+
+  /** Looks for a saved session on start: without one the login screen takes over. */
+  async function boot() {
+    const current = await core.currentSession().catch(() => null);
+    setSession(current);
+    if (!current) {
+      setOnboarded(false);
+      return;
+    }
+    await init();
+  }
+
+  /** Called by the login screen once the server accepted the user. */
+  async function afterLogin(info: SessionInfo) {
+    setSession(info);
+    await init();
+  }
+
+  async function logout() {
+    await core.logoutServer();
+    localStorage.removeItem("most.onboarded");
+    setSession(null);
+    setConversations([]);
+    setAccounts([]);
+    setSelectedId(null);
+    setOnboarded(false);
   }
 
   async function init() {
@@ -199,11 +225,30 @@ function createAppStore(core: CoreClient) {
     setOnboarded(true);
   }
 
-  const toggleIn = <T,>(set: (f: (s: Set<T>) => Set<T>) => void, v: T) =>
-    set((s) => new Set(s).add(v));
+  /** Sends a list action to the core and puts the answer into the list. */
+  async function act(id: ConversationId, action: ConversationAction) {
+    try {
+      const updated = await core.updateConversation(id, action);
+      setConversations((cs) =>
+        updated ? cs.map((c) => (c.id === id ? updated : c)) : cs.filter((c) => c.id !== id),
+      );
+    } catch (e) {
+      flash("error", (e as { message?: string })?.message ?? String(e));
+    }
+  }
+  const leave = (id: ConversationId) => {
+    if (selectedId() === id) void select(null);
+  };
+  /** Next 09:00 local time: snoozed chats come back then. */
+  const nextMorning = () => {
+    const d = new Date();
+    d.setHours(9, 0, 0, 0);
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  };
 
   return {
-    core, onboarded, finishOnboarding,
+    core, onboarded, finishOnboarding, session, afterLogin, logout, boot,
     accounts, refreshAccounts, accountById, needsAccountLabel,
     conversations, folders, visible, requestCount, selected, selectedId, select,
     space, setSpace, serviceFilter, setServiceFilter, folderFilter, setFolderFilter,
@@ -214,11 +259,11 @@ function createAppStore(core: CoreClient) {
     listWidth, setListWidth, panelWidth, setPanelWidth, viewport,
     mobileChatOpen, setMobileChatOpen,
     isPinned, isRequest, init, refreshConversations,
-    archive: (id: ConversationId) => { toggleIn(setArchived, id); if (selectedId() === id) void select(null); },
-    snooze: (id: ConversationId) => { toggleIn(setSnoozed, id); if (selectedId() === id) void select(null); },
-    togglePin: (c: Conversation) => setPinOverride((m) => new Map(m).set(c.id, !isPinned(c))),
-    accept: (id: ConversationId) => toggleIn(setAccepted, id),
-    ignore: (id: ConversationId) => { toggleIn(setArchived, id); if (selectedId() === id) void select(null); },
+    archive: (id: ConversationId) => { leave(id); void act(id, { type: "archive", archived: true }); },
+    snooze: (id: ConversationId) => { leave(id); void act(id, { type: "snooze", until: nextMorning() }); },
+    togglePin: (c: Conversation) => void act(c.id, { type: "pin", pinned: !c.pinned }),
+    accept: (id: ConversationId) => void act(id, { type: "accept" }),
+    ignore: (id: ConversationId) => { leave(id); void act(id, { type: "decline" }); },
     markConversationRead: (id: ConversationId) =>
       setConversations((cs) => cs.map((c) => (c.id === id ? { ...c, unread_count: 0 } : c))),
   };
@@ -230,7 +275,7 @@ const Ctx = createContext<AppStore>();
 export function StoreProvider(props: { core: CoreClient; children: JSX.Element }) {
   // eslint-disable-next-line solid/reactivity
   const store = createAppStore(props.core);
-  void store.init();
+  void store.boot();
   if (store.communityTheme() !== "") void store.selectCommunityTheme(store.communityTheme());
   return <Ctx.Provider value={store}>{props.children}</Ctx.Provider>;
 }
