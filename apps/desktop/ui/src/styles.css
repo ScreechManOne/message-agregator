@@ -22,6 +22,7 @@ h2 { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
 h3 { font-size: var(--text-md); font-weight: 600; }
 h4 { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; margin: var(--space-4) 0 var(--space-2); }
 kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: var(--radius); background: var(--bg-hover); color: var(--text-secondary); }
+::placeholder { color: var(--text-secondary); opacity: 0.7; }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 
 .grow { flex: 1; min-width: 0; }
@@ -31,6 +32,9 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .lead { color: var(--text-secondary); line-height: 1.5; max-width: 60ch; }
 .empty { color: var(--text-secondary); text-align: center; padding: var(--space-8) var(--space-4); }
 .empty.big { display: grid; place-items: center; height: 100%; font-size: var(--text-lg); }
+.empty-pick { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); color: var(--text-secondary); text-align: center; padding: var(--space-8); }
+.empty-pick svg { opacity: 0.6; }
+.empty-pick h2 { color: var(--text-primary); }
 
 /* Shell ------------------------------------------------------------ */
 .app { display: grid; height: 100%; min-width: 0; }
@@ -57,7 +61,7 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .btn:hover:not(:disabled) { background: var(--bg-selected); }
 .btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
 .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.06); }
-.icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius); background: transparent; flex: none; }
+.icon-btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius); background: transparent; flex: none; }
 .icon-btn:hover:not(:disabled) { background: var(--bg-hover); }
 .icon-btn[aria-pressed="true"] { background: var(--bg-selected); }
 .link-btn { border: 0; background: none; padding: 0; font-size: var(--text-sm); color: var(--accent-text); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 2px; }
@@ -67,9 +71,9 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 
 /* Avatar and badges ------------------------------------------------ */
 .avatar { position: relative; flex: none; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--bg-selected); font-weight: 600; letter-spacing: 0.02em; }
-.avatar-badge { position: absolute; right: -3px; bottom: -3px; }
+.avatar-badge { position: absolute; right: -4px; bottom: -4px; }
 .service-badge { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-full); background: var(--text-primary); color: var(--bg-app); box-shadow: 0 0 0 2px var(--bg-panel); }
-.avatar-badge .service-badge { box-shadow: 0 0 0 2px var(--bg-app); }
+.avatar-badge .service-badge { box-shadow: 0 0 0 2.5px var(--bg-app); }
 
 /* Chat list -------------------------------------------------------- */
 .chat-list { display: flex; flex-direction: column; min-height: 0; background: var(--bg-app); border-right: 1px solid var(--divider); }
@@ -77,7 +81,7 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .list-title { padding: var(--space-2) var(--space-1); }
 .search-box { display: flex; align-items: center; gap: var(--space-2); padding: 8px 10px; border: 0; border-radius: var(--radius); background: var(--bg-hover); color: var(--text-secondary); text-align: left; }
 .tabs { display: flex; gap: var(--space-1); overflow-x: auto; padding-bottom: var(--space-2); scrollbar-width: none; }
-.tab { border: 0; background: transparent; padding: 5px 10px; border-radius: var(--radius); font-size: var(--text-sm); white-space: nowrap; color: var(--text-secondary); }
+.tab { border: 0; background: transparent; padding: 6px 10px; border-radius: var(--radius); font-size: var(--text-sm); white-space: nowrap; color: var(--text-secondary); }
 .tab:hover { background: var(--bg-hover); }
 .tab.active { background: var(--text-primary); color: var(--bg-app); }
 .chat-items { list-style: none; margin: 0; padding: var(--space-1) var(--space-2); overflow-y: auto; flex: 1; }
@@ -117,7 +121,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .head-badges { display: flex; margin-right: var(--space-2); }
 .request-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--bg-selected); border-bottom: 1px solid var(--divider); }
 .request-bar > div { flex: 1; }
-.timeline { flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: 6px; }
+.timeline { flex: 1; overflow-y: auto; padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: 10px; }
+.msg-row.own + .msg-row.own, .msg-row:not(.own) + .msg-row:not(.own) { margin-top: -7px; }
 .day-sep { display: flex; justify-content: center; margin: var(--space-3) 0 var(--space-1); }
 .day-sep span { font-size: 12px; padding: 2px 10px; border-radius: var(--radius); background: var(--bg-hover); color: var(--text-secondary); }
 .msg-row { display: flex; }
@@ -233,6 +238,11 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .onboarding { height: 100%; display: grid; place-items: center; padding: var(--space-6); overflow-y: auto; }
 .card { padding: var(--space-8); border-radius: var(--radius); background-color: var(--bg-app); background-image: linear-gradient(var(--bg-raised), var(--bg-raised)); border: 1px solid var(--divider); }
 .onboarding-card { width: min(520px, 100%); display: flex; flex-direction: column; gap: var(--space-4); }
+.brand { display: flex; align-items: center; gap: var(--space-3); }
+.brand-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); }
+.perks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
+.perks li { display: flex; align-items: center; gap: var(--space-3); }
+.perks svg { flex: none; color: var(--text-primary); }
 .onboarding-card .wizard { padding: 0; }
 
 @media (prefers-reduced-motion: reduce) {

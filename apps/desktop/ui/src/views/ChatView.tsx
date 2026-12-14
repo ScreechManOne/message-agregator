@@ -1,5 +1,5 @@
 import { createEffect, For, on, Show } from "solid-js";
-import { ArrowLeft, Download, PanelRight, Phone, Search, SquareArrowOutUpRight } from "lucide-solid";
+import { ArrowLeft, Download, MessagesSquare, PanelRight, Phone, Search, SquareArrowOutUpRight } from "lucide-solid";
 import { AudioBar } from "../components/AudioBar";
 import { MediaViewer } from "../components/MediaViewer";
 import { Avatar } from "../components/Avatar";
@@ -67,7 +67,13 @@ export function ChatView(props: {
 
   return (
     <section class="chat-view" aria-label={s.selected()?.title ?? t("chat.pick")}>
-      <Show when={s.selected()} fallback={<div class="empty big">{t("chat.pick")}</div>}>
+      <Show when={s.selected()} fallback={
+        <div class="empty-pick">
+          <MessagesSquare size={40} />
+          <h2>{t("chat.pick")}</h2>
+          <p class="small">{t("chat.pickHint")}</p>
+        </div>
+      }>
         {(c) => (
           <>
             <header class="chat-head">

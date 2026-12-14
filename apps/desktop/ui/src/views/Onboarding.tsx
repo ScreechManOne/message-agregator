@@ -1,3 +1,4 @@
+import { Layers, MessagesSquare, ShieldCheck, Waypoints } from "lucide-solid";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { Wizard } from "../components/Wizard";
 import { t } from "../i18n";
@@ -24,10 +25,18 @@ export function Onboarding() {
   return (
     <main class="onboarding">
       <div class="card onboarding-card">
+        <div class="brand">
+          <span class="brand-mark"><Waypoints size={24} /></span>
+        </div>
         <h1>{t("onboard.title")}</h1>
         <Switch>
           <Match when={stage() === "login"}>
             <p class="lead">{t("onboard.lead")}</p>
+            <ul class="perks">
+              <li><Layers size={18} />{t("onboard.perk1")}</li>
+              <li><MessagesSquare size={18} />{t("onboard.perk2")}</li>
+              <li><ShieldCheck size={18} />{t("onboard.perk3")}</li>
+            </ul>
             <form class="wizard-step" onSubmit={(e) => void login(e)}>
               <label class="field"><span>{t("onboard.server")}</span>
                 <input type="url" required value={server()} onInput={(e) => setServer(e.currentTarget.value)} /></label>
