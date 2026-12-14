@@ -25,11 +25,27 @@ import type {
   SessionInfo,
   TimelinePage,
 } from "../bindings/types";
+import type { CatalogItem, InstalledTheme } from "../bindings/commands";
 
 /** Answer to a `user_input` login step: field id to value (`LoginInput` in Rust). */
 export type LoginInput = Record<string, string>;
 
+/** Community themes (Tauri shell commands, see `most-themes`). */
+export interface ThemeClient {
+  listInstalled(): Promise<InstalledTheme[]>;
+  /** Reads the community list with manifests and previews. */
+  browse(): Promise<CatalogItem[]>;
+  /** Installs or updates a theme by its registry id. */
+  install(id: string): Promise<InstalledTheme>;
+  uninstall(id: string): Promise<void>;
+  /** Checked CSS of an installed theme. */
+  css(id: string): Promise<string>;
+  /** Links a theme folder the author is working on. */
+  linkLocal(path: string): Promise<InstalledTheme>;
+}
+
 export interface CoreClient {
+  themes: ThemeClient;
   loginServer(login: ServerLogin): Promise<SessionInfo>;
   listConversations(filter: ConversationFilter): Promise<Conversation[]>;
   getTimeline(

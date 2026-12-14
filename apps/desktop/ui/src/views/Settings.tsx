@@ -3,6 +3,7 @@ import { Plus, Unplug } from "lucide-solid";
 import { ServiceBadge } from "../components/ServiceBadge";
 import { locale, setLocale, t, type Key } from "../i18n";
 import { serviceKey } from "../services";
+import { ThemeBrowser } from "./ThemeBrowser";
 import { useStore, type ThemeChoice } from "../store";
 
 const SHORTCUTS: [string, Key][] = [
@@ -44,6 +45,7 @@ export function Settings() {
           </For>
         </div>
       </div>
+      <ThemeBrowser />
       <h3>{t("settings.connections")}</h3>
       <ul class="connections">
         <For each={s.accounts()} fallback={<li class="muted">{t("settings.noAccounts")}</li>}>

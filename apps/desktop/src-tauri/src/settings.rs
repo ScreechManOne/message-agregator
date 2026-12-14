@@ -17,6 +17,9 @@ pub struct ShellSettings {
     pub notifications: NotifySettings,
     /// Start with the system, hidden in the tray.
     pub autostart: bool,
+    /// Address of the community theme list. Empty means the built-in default
+    /// (`most_themes::fetch::DEFAULT_REGISTRY_URL`).
+    pub theme_registry_url: String,
 }
 
 /// Settings file with an in-memory copy.
@@ -92,6 +95,7 @@ mod tests {
                 show_preview: false,
                 ..NotifySettings::default()
             },
+            theme_registry_url: "https://example.org/themes.json".into(),
         };
         store.set(settings.clone()).expect("save");
         assert_eq!(SettingsStore::open(path.clone()).get(), settings);

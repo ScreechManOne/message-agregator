@@ -16,6 +16,7 @@ most-types = { path = "crates/most-types" }
 most-connector = { path = "crates/most-connector" }
 most-analytics = { path = "crates/most-analytics" }
 most-core = { path = "crates/most-core" }
+most-themes = { path = "crates/most-themes" }
 connector-email = { path = "crates/connector-email" }
 connector-max = { path = "crates/connector-max" }
 connector-vk = { path = "crates/connector-vk" }

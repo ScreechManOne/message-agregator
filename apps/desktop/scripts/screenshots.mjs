@@ -54,6 +54,31 @@ const screens = [
     },
   },
   { name: "10-min-size", size: { width: 960, height: 600 }, run: open("Анна Смирнова") },
+  {
+    name: "15-themes-browser",
+    run: async (p) => {
+      await p.getByLabel("Настройки").first().click();
+      await p.getByText("Найти темы").click();
+      await p.getByText("Лес", { exact: true }).waitFor();
+      await p.getByText("Установить").first().click();
+      await p.getByText("Установлена").waitFor();
+      await p.getByText("Темы сообщества", { exact: true }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    name: "16-theme-applied",
+    run: async (p) => {
+      await p.getByLabel("Настройки").first().click();
+      await p.getByText("Найти темы").click();
+      await p.getByText("Лес", { exact: true }).waitFor();
+      await p.getByText("Установить").first().click();
+      await p.getByText("Установлена").waitFor();
+      await p.getByText("Применить").last().click();
+      await p.waitForTimeout(300);
+      await p.getByLabel("Входящие").first().click();
+      await p.getByText("Анна Смирнова", { exact: true }).first().click();
+    },
+  },
   { name: "11-onboarding", onboarded: false },
   { name: "12-window-quick", hash: "#/quick", size: { width: 380, height: 460 } },
   {
