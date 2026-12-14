@@ -103,7 +103,8 @@ for v in POSTGRES_PASSWORD REGISTRATION_TOKEN \
   TELEGRAM_AS_TOKEN TELEGRAM_HS_TOKEN TELEGRAM_PROVISIONING_SECRET \
   WHATSAPP_AS_TOKEN WHATSAPP_HS_TOKEN WHATSAPP_PROVISIONING_SECRET \
   DISCORD_AS_TOKEN DISCORD_HS_TOKEN DISCORD_PROVISIONING_SECRET \
-  SLACK_AS_TOKEN SLACK_HS_TOKEN SLACK_PROVISIONING_SECRET; do
+  SLACK_AS_TOKEN SLACK_HS_TOKEN SLACK_PROVISIONING_SECRET \
+  PG_EMAIL_PASSWORD EMAIL_AS_TOKEN EMAIL_HS_TOKEN EMAIL_PROVISIONING_SECRET EMAIL_SECRET_KEY; do
   [ -n "$(get_env "$v")" ] || set_env "$v" "$(random_secret)"
 done
 
@@ -191,11 +192,40 @@ done
 # Bring bridge configs that already exist in line with the chat-import settings.
 bash scripts/tune-bridge-config.sh
 
+# The e-mail bridge is not a mautrix bridge: it has no config file, only a registration.
+# Its settings come from .env through docker-compose.yml.
+render config/bridges/email-registration.yaml.tmpl \
+  "AS_TOKEN=${EMAIL_AS_TOKEN}" "HS_TOKEN=${EMAIL_HS_TOKEN}" "DOMAIN_RE=$DOMAIN_RE" \
+  | write_file "data/appservices/email.yaml" 644
+
 docker compose config -q
 echo "Configuration is ready."
 
+# init-databases.sh creates the databases only on the first start of an empty volume. A server
+# that was installed before the e-mail bridge existed gets its database here instead. Safe to
+# repeat: nothing is created twice and the role password is kept in step with .env.
+ensure_database() { # name password
+  docker compose up -d --wait postgres
+  docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v "name=$1" -v "pass=$2" <<'SQL'
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'name', :'pass')
+  WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'name') \gexec
+SELECT format('ALTER ROLE %I PASSWORD %L', :'name', :'pass') \gexec
+SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8'' LC_COLLATE ''C'' LC_CTYPE ''C'' TEMPLATE template0', :'name', :'name')
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+SQL
+}
+
 if [ "$START" = 1 ]; then
   docker compose pull --ignore-buildable
+  ensure_database most_email "$PG_EMAIL_PASSWORD"
+  # The e-mail bridge image is built from this repository (the first build takes a few
+  # minutes); with EMAIL_BRIDGE_IMAGE pointing elsewhere it is pulled instead.
+  if [ "${EMAIL_BRIDGE_IMAGE:-most-email-bridge:local}" = "most-email-bridge:local" ]; then
+    docker compose build most-email-bridge
+  else
+    docker compose pull most-email-bridge
+  fi
   docker compose up -d --wait --wait-timeout 300
   echo
   echo "Server is up: https://${MATRIX_DOMAIN}"

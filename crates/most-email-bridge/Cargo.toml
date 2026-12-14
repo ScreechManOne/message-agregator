@@ -1,0 +1,49 @@
+[package]
+name = "most-email-bridge"
+description = "Matrix application service that bridges mailboxes (IMAP/SMTP) into Matrix rooms"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "most_email_bridge"
+path = "src/lib.rs"
+
+[[bin]]
+name = "most-email-bridge"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64 = "0.23.1"
+chacha20poly1305 = "0.10"
+connector-email.workspace = true
+futures = "0.3.34"
+getrandom = "0.3"
+most-analytics = { workspace = true, features = ["postgres"] }
+most-connector.workspace = true
+most-types.workspace = true
+quick-xml = "0.38"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+ruma = { version = "0.16", default-features = false, features = ["events"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "json"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time", "fs"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "ansi"] }
+url = "2.5.9"
+
+[dev-dependencies]
+tower.workspace = true
+http-body-util = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+
+[lints]
+workspace = true

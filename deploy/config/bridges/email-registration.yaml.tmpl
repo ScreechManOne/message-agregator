@@ -1,0 +1,14 @@
+# Appservice registration of the e-mail bridge. Rendered by setup.sh, read by Tuwunel.
+# The bridge itself is configured by environment variables (docker-compose.yml).
+id: email
+url: http://most-email-bridge:29336
+as_token: "@@AS_TOKEN@@"
+hs_token: "@@HS_TOKEN@@"
+sender_localpart: emailbot
+rate_limited: false
+namespaces:
+  users:
+    - regex: '^@emailbot:@@DOMAIN_RE@@$'
+      exclusive: true
+    - regex: '^@email_.*:@@DOMAIN_RE@@$'
+      exclusive: true

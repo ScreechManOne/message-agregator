@@ -8,7 +8,8 @@
 | `tuwunel` | Matrix-сервер (Rust). Хранит данные во встроенной RocksDB. Федерация выключена. |
 | `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
 | `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (Telegram, WhatsApp, Slack на bridgev2, Discord на прежнем формате), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
-| `most-api`, `connector-email` | Мост-API и коннектор почты. Включаются профилем `most`, когда появятся их Dockerfile (пакеты 2 и 3). |
+| `most-email-bridge` | Почтовый мост (Matrix application service, крейт `most-email-bridge`). Письма ящиков превращаются в комнаты: одна ветка переписки, одна комната. Образ собирается из этого репозитория при первом запуске `setup.sh`. |
+| `most-api` | Мост-API. Включается профилем `most`, когда появится его Dockerfile (пакет 2). |
 
 Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
 
@@ -54,10 +55,20 @@ cd message-agregator/deploy
 
 ## Контракты для остальных пакетов
 
-- Имена сервисов во внутренней сети: `tuwunel:6167`, `postgres:5432`, `mautrix-telegram:29317`, `mautrix-whatsapp:29318`, `mautrix-discord:29334`, `mautrix-slack:29335`.
+- Имена сервисов во внутренней сети: `tuwunel:6167`, `postgres:5432`, `mautrix-telegram:29317`, `mautrix-whatsapp:29318`, `mautrix-discord:29334`, `mautrix-slack:29335`, `most-email-bridge:29336`.
 - Provisioning API мостов (шаги входа bridgev2; мост Discord пока на прежнем формате, у него `/_matrix/provision/v1`, не bridgev2) доступен на порту моста по пути `/_matrix/provision/`. Секрет: `*_PROVISIONING_SECRET` в `.env`.
-- Базы PostgreSQL: `mautrix_telegram`, `mautrix_whatsapp`, `mautrix_discord`, `mautrix_slack`, `most`, у каждой своя роль; пароль для `most`: `PG_MOST_PASSWORD`.
-- Боты мостов: `@telegrambot`, `@whatsappbot`, `@discordbot`, `@slackbot`; пользователи: `@telegram_*`, `@whatsapp_*` и так далее.
+- Базы PostgreSQL: `mautrix_telegram`, `mautrix_whatsapp`, `mautrix_discord`, `mautrix_slack`, `most`, `most_email`, у каждой своя роль; пароль для `most`: `PG_MOST_PASSWORD`. База `most_email` создаётся и на уже работающем сервере: `setup.sh` досоздаёт её при запуске.
+- Боты мостов: `@telegrambot`, `@whatsappbot`, `@discordbot`, `@slackbot`, `@emailbot`; пользователи: `@telegram_*`, `@whatsapp_*`, `@email_*` и так далее.
+- Почтовый мост: provisioning API в формате bridgev2 на `http://most-email-bridge:29336/_matrix/provision/v3/` (секрет `EMAIL_PROVISIONING_SECRET`, параметр `user_id`). Шаги входа: `app_password` (адрес и пароль приложения, серверы IMAP/SMTP определяются сами), а при настроенных ключах ещё `oauth_google` и `oauth_microsoft`. Комнаты несут состояние `m.bridge` с `protocol.id = email`. Приглашение в комнату приходит от `@emailbot`, клиент должен принимать его сам. Из интернета через Caddy доступен только путь `/_most/email/oauth/callback`.
+
+## Почтовый мост
+
+- Письма ящика приходят по IMAP IDLE. Каждая ветка (по `Message-ID`, `In-Reply-To`, `References`) получает свою комнату, отправители становятся пользователями-призраками `@email_<адрес>`, вложения кладутся в Matrix как медиа, HTML-версия письма загружается файлом и ссылка на неё лежит в `dev.most.email.html_mxc` события.
+- Сообщение владельца в комнате уходит по SMTP от его адреса как ответ в той же ветке (с `In-Reply-To` и `References`). Файлы уходят вложениями.
+- Пароли приложений хранятся зашифрованными (ChaCha20-Poly1305) ключом `EMAIL_SECRET_KEY` из `.env`. **Сохраните `.env`**: без этого ключа все ящики придётся подключать заново.
+- Серверы IMAP/SMTP вводит пользователь, поэтому мост отказывается подключаться к частным адресам (защита от SSRF): `localhost`, `10.*`, `172.16-31.*`, `192.168.*`, `169.254.*`.
+- Вход через Gmail и Outlook (OAuth) выключен, пока не заданы `EMAIL_PUBLIC_URL`, `OAUTH_GOOGLE_*` или `OAUTH_MICROSOFT_*` в `.env`. Адрес возврата: `<EMAIL_PUBLIC_URL>/_most/email/oauth/callback`.
+- События аналитики (метаданные, без текста) пишутся в базу `most`, если задать `EMAIL_ANALYTICS_DATABASE_URL`.
 
 ## Проверка и CI
 

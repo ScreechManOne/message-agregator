@@ -8,6 +8,13 @@
 	handle @matrix {
 		reverse_proxy tuwunel:6167
 	}
+	# Sign-in with Google or Microsoft returns the user's browser here (e-mail bridge).
+	# Only this one path is exposed; the bridge's other endpoints stay on the internal network.
+	@emailoauth path /_most/email/oauth/callback
+	handle @emailoauth {
+		reverse_proxy most-email-bridge:29336
+	}
+
 	handle {
 		respond "Most server" 200
 	}

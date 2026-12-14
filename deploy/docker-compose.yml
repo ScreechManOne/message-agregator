@@ -65,6 +65,7 @@ services:
       PG_DISCORD_PASSWORD: ${PG_DISCORD_PASSWORD:-}
       PG_SLACK_PASSWORD: ${PG_SLACK_PASSWORD:-}
       PG_MOST_PASSWORD: ${PG_MOST_PASSWORD:-}
+      PG_EMAIL_PASSWORD: ${PG_EMAIL_PASSWORD:-}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./config/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
@@ -125,9 +126,37 @@ services:
       retries: 12
       start_period: 15s
 
-  # Placeholders for packages 2 (Most API) and 3 (e-mail connector).
-  # They are built from the repository and start with: COMPOSE_PROFILES=most
-  # The Dockerfiles appear together with those crates.
+  # E-mail bridge: a Matrix application service written for Most (crates/most-email-bridge).
+  # Mailboxes become rooms, one per thread. Logins go through its provisioning API on port
+  # 29336, reachable only inside the backend network. Built from this repository.
+  most-email-bridge:
+    <<: *bridge
+    image: ${EMAIL_BRIDGE_IMAGE:-most-email-bridge:local}
+    build:
+      context: ..
+      dockerfile: crates/most-email-bridge/Dockerfile
+    environment:
+      MATRIX_HOMESERVER: http://tuwunel:6167
+      MATRIX_DOMAIN: ${MATRIX_DOMAIN:?run ./setup.sh first}
+      EMAIL_AS_TOKEN: ${EMAIL_AS_TOKEN:?run ./setup.sh first}
+      EMAIL_HS_TOKEN: ${EMAIL_HS_TOKEN:?run ./setup.sh first}
+      EMAIL_PROVISIONING_SECRET: ${EMAIL_PROVISIONING_SECRET:?run ./setup.sh first}
+      # Encrypts stored app passwords. Losing it means every user has to log in again.
+      EMAIL_SECRET_KEY: ${EMAIL_SECRET_KEY:?run ./setup.sh first}
+      DATABASE_URL: postgres://most_email:${PG_EMAIL_PASSWORD:?run ./setup.sh first}@postgres/most_email
+      # Optional: where to write analytics events (the `most` database, once most-api made it).
+      ANALYTICS_DATABASE_URL: ${EMAIL_ANALYTICS_DATABASE_URL:-}
+      # Optional: Gmail and Outlook sign-in. Off until the owner registers client ids.
+      EMAIL_PUBLIC_URL: ${EMAIL_PUBLIC_URL:-}
+      OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
+      OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
+      OAUTH_MICROSOFT_CLIENT_ID: ${OAUTH_MICROSOFT_CLIENT_ID:-}
+      OAUTH_MICROSOFT_CLIENT_SECRET: ${OAUTH_MICROSOFT_CLIENT_SECRET:-}
+      EMAIL_BACKLOG: ${EMAIL_BACKLOG:-20}
+      RUST_LOG: ${EMAIL_LOG:-info}
+
+  # Placeholder for package 2 (Most API). Built from the repository, started with
+  # COMPOSE_PROFILES=most once its Dockerfile exists.
   most-api:
     profiles: [most]
     build:
@@ -142,20 +171,6 @@ services:
       postgres:
         condition: service_healthy
     networks: [backend]
-
-  connector-email:
-    profiles: [most]
-    build:
-      context: ..
-      dockerfile: crates/connector-email/Dockerfile
-    restart: unless-stopped
-    environment:
-      MATRIX_HOMESERVER: http://tuwunel:6167
-      MATRIX_DOMAIN: ${MATRIX_DOMAIN:-}
-    depends_on:
-      tuwunel:
-        condition: service_healthy
-    networks: [backend, egress]
 
 networks:
   # Public side: only Caddy.
