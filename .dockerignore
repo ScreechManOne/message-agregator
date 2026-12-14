@@ -1,7 +1,8 @@
 target
+**/target
 **/node_modules
 .git
+docs-private
 deploy/data
 deploy/.env
 apps/desktop/ui/dist
-docs-private
