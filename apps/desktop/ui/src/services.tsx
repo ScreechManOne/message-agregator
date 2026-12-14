@@ -27,7 +27,7 @@ interface ServiceMeta {
 const generic = { icon: Globe, mvp: false, business: false, flows: [] };
 
 export const SERVICES: Record<ServiceKind, ServiceMeta> = {
-  email: { icon: Mail, mvp: true, business: false, flows: [{ id: "password", name: "flow.password" }] },
+  email: { icon: Mail, mvp: true, business: false, flows: [{ id: "app_password", name: "flow.password" }] },
   telegram: {
     icon: Send,
     mvp: true,

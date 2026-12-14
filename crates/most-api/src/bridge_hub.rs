@@ -51,7 +51,7 @@ impl BridgeHub {
     }
 
     /// Reads the bridges from the environment: `MOST_BRIDGE_<NAME>_URL` and
-    /// `MOST_BRIDGE_<NAME>_SECRET` for TELEGRAM, WHATSAPP, DISCORD and SLACK. A bridge
+    /// `MOST_BRIDGE_<NAME>_SECRET` for TELEGRAM, WHATSAPP, DISCORD, SLACK and EMAIL. A bridge
     /// without both values is not offered.
     pub fn from_env(domain: impl Into<String>) -> Self {
         let endpoints = [
@@ -59,6 +59,7 @@ impl BridgeHub {
             ("WHATSAPP", ServiceKind::WhatsApp),
             ("DISCORD", ServiceKind::Discord),
             ("SLACK", ServiceKind::Slack),
+            ("EMAIL", ServiceKind::Email),
         ]
         .into_iter()
         .filter_map(|(name, service)| {
