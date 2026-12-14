@@ -74,7 +74,7 @@ describe("Wizard", () => {
     fireEvent.click(container.querySelector('[data-service="email"]')!);
     await waitFor(() => expect(container.querySelector('[data-step="user_input"]')).not.toBeNull());
     fireEvent.input(container.querySelector('input[name="address"]')!, { target: { value: "new@mail.ru" } });
-    fireEvent.input(container.querySelector('input[name="password"]')!, { target: { value: "pw" } });
+    fireEvent.input(container.querySelector('input[name="app_password"]')!, { target: { value: "pw" } });
     fireEvent.submit(container.querySelector("form")!);
     await waitFor(() => expect(container.querySelector('[data-step="complete"]')).not.toBeNull());
     fireEvent.click(screen.getByText("Готово"));

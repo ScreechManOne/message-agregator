@@ -367,7 +367,7 @@ export function createMockCore(now: number = Date.now()): CoreClient {
         type: "user_input",
         fields: [
           { id: "address", label: "Адрес почты", kind: "email", required: true },
-          { id: "password", label: "Пароль приложения", kind: "password", required: true },
+          { id: "app_password", label: "Пароль приложения", kind: "password", required: true },
         ],
       };
     if (service === "telegram" && flow === "phone")

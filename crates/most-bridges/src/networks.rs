@@ -18,6 +18,17 @@ pub mod discord {
     pub const QR: &str = "qr";
 }
 
+/// Flow ids of the email bridge (`most-email-bridge`). The OAuth flows are not offered by
+/// Most yet: the bridge lists them only when the server has client ids for them.
+pub mod email {
+    /// Address and app password, servers are found automatically.
+    pub const APP_PASSWORD: &str = "app_password";
+    /// Sign in with Google (not offered yet).
+    pub const OAUTH_GOOGLE: &str = "oauth_google";
+    /// Sign in with Microsoft (not offered yet).
+    pub const OAUTH_MICROSOFT: &str = "oauth_microsoft";
+}
+
 /// Localization keys of warnings. The interface resolves them to text in ru and en.
 pub mod warning {
     /// WhatsApp: unofficial client, the number can be banned.
@@ -85,6 +96,11 @@ pub fn login_flows(service: ServiceKind) -> Option<Vec<LoginFlow>> {
                 "Ссылка или код на почту, без браузера",
             ),
         ],
+        ServiceKind::Email => vec![flow(
+            email::APP_PASSWORD,
+            "Адрес и пароль приложения",
+            "Серверы почты находятся сами, пароль приложения создаётся в настройках ящика",
+        )],
         _ => return None,
     })
 }
@@ -141,6 +157,19 @@ pub fn capabilities(service: ServiceKind) -> Option<Capabilities> {
             calls: false,
             max_file_size: Some(1024 * MIB),
         },
+        // Mail has no reactions, typing or receipts; replies keep the thread.
+        ServiceKind::Email => Capabilities {
+            edit: false,
+            delete: false,
+            reactions: false,
+            replies: true,
+            threads: true,
+            read_receipts: false,
+            typing: false,
+            voice: false,
+            calls: false,
+            max_file_size: Some(25 * MIB),
+        },
         _ => return None,
     })
 }
@@ -160,7 +189,8 @@ pub fn flow_warnings(service: ServiceKind, flow: &str) -> Vec<&'static str> {
         (ServiceKind::Slack, _) => vec![warning::SLACK_USER_TOKEN],
         _ => vec![],
     };
-    if login_flows(service).is_some() {
+    // Mail is not end-to-end encrypted in the first place, so there is nothing to lose.
+    if login_flows(service).is_some() && service != ServiceKind::Email {
         keys.push(warning::E2E_BRIDGE_SEES_TEXT);
     }
     keys
@@ -181,6 +211,7 @@ pub fn slug(service: ServiceKind) -> Option<&'static str> {
         ServiceKind::WhatsApp => "whatsapp",
         ServiceKind::Discord => "discord",
         ServiceKind::Slack => "slack",
+        ServiceKind::Email => "email",
         _ => return None,
     })
 }

@@ -178,6 +178,8 @@ services:
       MOST_BRIDGE_DISCORD_SECRET: ${DISCORD_PROVISIONING_SECRET:-}
       MOST_BRIDGE_SLACK_URL: http://mautrix-slack:29335
       MOST_BRIDGE_SLACK_SECRET: ${SLACK_PROVISIONING_SECRET:-}
+      MOST_BRIDGE_EMAIL_URL: http://most-email-bridge:29336
+      MOST_BRIDGE_EMAIL_SECRET: ${EMAIL_PROVISIONING_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy

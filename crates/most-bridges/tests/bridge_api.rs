@@ -175,7 +175,19 @@ fn four_networks_have_flows_and_capabilities() {
             "{s:?}"
         );
     }
-    assert!(networks::login_flows(ServiceKind::Email).is_none());
+    assert!(networks::login_flows(ServiceKind::Signal).is_none());
+}
+
+#[test]
+fn email_has_flows_without_the_e2e_warning() {
+    let ids: Vec<_> = networks::login_flows(ServiceKind::Email)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.id.0)
+        .collect();
+    assert_eq!(ids[0], networks::email::APP_PASSWORD);
+    assert!(networks::flow_warnings(ServiceKind::Email, networks::email::APP_PASSWORD).is_empty());
+    assert!(networks::capabilities(ServiceKind::Email).unwrap().replies);
 }
 
 #[test]
@@ -200,7 +212,7 @@ fn discord_has_bot_and_user_modes_with_tos_flag() {
 
 #[test]
 fn unsupported_service_is_rejected() {
-    let r = BridgeConnector::new(config(ServiceKind::Email, "http://x"));
+    let r = BridgeConnector::new(config(ServiceKind::Signal, "http://x"));
     assert!(r.is_err());
 }
 

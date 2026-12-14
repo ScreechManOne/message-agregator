@@ -1,4 +1,4 @@
-//! mautrix bridges (Telegram, WhatsApp, Discord, Slack) as Most connectors.
+//! mautrix bridges (Telegram, WhatsApp, Discord, Slack) and the Most email bridge as connectors.
 //!
 //! A [`BridgeConnector`] talks to one bridge over its bridgev2 provisioning HTTP API and
 //! implements [`most_connector::Connector`], so the connection wizard drives a bridge exactly
@@ -84,7 +84,7 @@ pub struct BridgeConnector {
 /// Which provisioning API a bridge speaks.
 #[derive(Debug)]
 enum Backend {
-    /// bridgev2: Telegram, WhatsApp, Slack.
+    /// bridgev2: Telegram, WhatsApp, Slack and the Most email bridge (same API shape).
     V2(ProvisioningClient),
     /// mautrix-discord.
     Discord(LegacyDiscordClient),

@@ -180,6 +180,10 @@ async fn watch_rooms(
 ) {
     let mut updates = client.subscribe_to_all_room_updates();
     let mut last_total = None;
+    // Invitations that arrived while the app was closed.
+    for room in client.rooms() {
+        accept_email_invite(&room, &client).await;
+    }
     loop {
         let update = match updates.recv().await {
             Ok(update) => update,
@@ -188,6 +192,7 @@ async fn watch_rooms(
         };
         for room_id in update.joined.keys().chain(update.invited.keys()) {
             if let Some(room) = client.get_room(room_id) {
+                accept_email_invite(&room, &client).await;
                 let conversation = conversation_of(&room, &bridges).await;
                 let _ = events.send(CoreEvent::ConversationUpdated { conversation });
             }
@@ -197,6 +202,25 @@ async fn watch_rooms(
             last_total = Some(total);
             let _ = events.send(CoreEvent::UnreadTotalChanged { total });
         }
+    }
+}
+
+/// Joins a room the email bridge invited the user to, so mail threads of the user's own
+/// mailbox land in the inbox and not in «Запросы». Invitations from anyone else are left alone.
+async fn accept_email_invite(room: &Room, client: &Client) {
+    if room.state() != RoomState::Invited {
+        return;
+    }
+    let Some(own) = client.user_id() else { return };
+    let Ok(invite) = room.invite_details().await else {
+        return;
+    };
+    let from_bridge = invite.inviter.is_some_and(|m| {
+        crate::client::bridge::is_email_bridge_user(m.user_id().as_str(), own.as_str())
+    });
+    if from_bridge {
+        // On failure the room stays an invitation and is tried again on the next update.
+        let _ = room.join().await;
     }
 }
 

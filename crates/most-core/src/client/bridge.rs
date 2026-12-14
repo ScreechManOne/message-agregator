@@ -64,6 +64,20 @@ pub fn service_of_protocol(protocol: &str) -> ServiceKind {
     }
 }
 
+/// Whether `inviter` is the email bridge of the user's own server: the bot `@emailbot` or one
+/// of its ghosts `@email_<address>`. Both live in the exclusive namespace of the bridge, so a
+/// person cannot take such a name. Used to join mail rooms without asking the user.
+pub fn is_email_bridge_user(inviter: &str, own_user: &str) -> bool {
+    let split = |id: &str| -> Option<(String, String)> {
+        let (local, server) = id.strip_prefix('@')?.split_once(':')?;
+        Some((local.to_owned(), server.to_lowercase()))
+    };
+    let (Some((local, server)), Some((_, own_server))) = (split(inviter), split(own_user)) else {
+        return false;
+    };
+    server == own_server && (local == "emailbot" || local.starts_with("email_"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,5 +121,16 @@ mod tests {
         assert_eq!(service_of_protocol("irc"), ServiceKind::Matrix);
         assert_eq!(bridge_info(&json!({})), None);
         assert_eq!(bridge_info(&json!({"protocol": {"id": ""}})), None);
+    }
+
+    #[test]
+    fn email_bridge_users_are_recognised_on_our_server_only() {
+        let me = "@ann=40x.org:chat.example";
+        assert!(is_email_bridge_user("@emailbot:chat.example", me));
+        assert!(is_email_bridge_user("@email_bob=40y.org:chat.example", me));
+        assert!(!is_email_bridge_user("@emailbot:evil.example", me));
+        assert!(!is_email_bridge_user("@telegrambot:chat.example", me));
+        assert!(!is_email_bridge_user("@emailer:chat.example", me));
+        assert!(!is_email_bridge_user("garbage", me));
     }
 }
