@@ -164,7 +164,12 @@ impl BridgeConnector {
             .ok_or_else(|| ConnectorError::UnknownAccount {
                 account: account.0.clone(),
             })?;
-        let Some(list) = self.client.contacts(id).await? else {
+        let client = match &self.backend {
+            Backend::V2(client) => client,
+            // The legacy Discord bridge has no contact list.
+            Backend::Discord(_) => return Ok(None),
+        };
+        let Some(list) = client.contacts(id).await? else {
             return Ok(None);
         };
         Ok(Some(
