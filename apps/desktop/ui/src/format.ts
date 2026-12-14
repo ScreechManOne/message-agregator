@@ -34,3 +34,12 @@ export function formatSize(bytes: number): string {
 export function formatClock(ts: number): string {
   return new Date(ts).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }
+
+/** `0:42`, `12:05`, `1:02:30` from milliseconds. */
+export function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}

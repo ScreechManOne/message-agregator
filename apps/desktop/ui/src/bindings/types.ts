@@ -464,8 +464,32 @@ data: string } |
 /**  The new account. */
 account: ConnectedAccount };
 
+/**  A media file on the local disk, ready for the webview to show or play. */
+export type MediaFile = {
+	/**  Absolute path inside the media cache. */
+	path: string,
+	/**  MIME type of the file. */
+	mime: string,
+	/**  Size in bytes. */
+	size_bytes: number,
+};
+
 /**  Opaque handle of a media file (attachment, avatar) resolved by the core. */
 export type MediaId = string;
+
+/**  Which version of a media file to fetch. */
+export type MediaVariant = 
+/**  The file as it was sent. */
+{ type: "original" } | 
+/**
+ *  A still picture that fits into the box (made by the server or by the core). The
+ *  core clamps the sides to 16..=1280.
+ */
+{ type: "thumbnail"; 
+/**  Box width in pixels. */
+width: number; 
+/**  Box height in pixels. */
+height: number };
 
 /**  Proposal to merge two contacts that look like the same person. */
 export type MergeSuggestion = {
@@ -533,10 +557,28 @@ caption?: string | null } |
 attachment: Attachment; 
 /**  Optional caption. */
 caption?: string | null } | 
+/**  Video, round video message or looping GIF. */
+{ type: "video"; 
+/**  The video file. */
+attachment: Attachment; 
+/**  Optional caption. */
+caption?: string | null; 
+/**  How the interface plays it. */
+kind: VideoKind; 
+/**  Preview frame delivered by the service, if any. */
+thumbnail?: MediaId | null } | 
+/**  Music or another audio file (not a voice message). */
+{ type: "audio"; 
+/**  The audio file. */
+attachment: Attachment; 
+/**  Optional caption. */
+caption?: string | null } | 
 /**  Voice message. */
 { type: "voice"; 
 /**  The audio file. */
-attachment: Attachment } | 
+attachment: Attachment; 
+/**  Loudness bars from 0 to 255 for the waveform; empty when the service sent none. */
+waveform: number[] } | 
 /**  System notice, including "incoming call". */
 { type: "notice"; 
 /**  Kind of the notice. */
@@ -790,3 +832,12 @@ export type TimestampMs = number;
 
 /**  Identifier of a Most user (the app account, independent of connected messengers). */
 export type UserId = string;
+
+/**  How a video is shown and played. */
+export type VideoKind = 
+/**  Ordinary video with controls. */
+"video" | 
+/**  Round video message ("кружок"): plays in a circle, muted loop until tapped. */
+"round" | 
+/**  Short silent clip that autoplays in a loop. */
+"gif";

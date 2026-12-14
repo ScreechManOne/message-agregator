@@ -11,6 +11,11 @@ const open = (title) => async (p) => {
   await p.getByText(title, { exact: true }).first().click();
   await p.waitForTimeout(400);
 };
+// Media files are recorded and decoded in the page, so give them time before the first frame.
+const openMedia = async (p) => {
+  await open("Даша")(p);
+  await p.waitForTimeout(2200);
+};
 const screens = [
   { name: "01-chat", run: open("Анна Смирнова") },
   {
@@ -63,6 +68,40 @@ const screens = [
     run: (p) => p.getByText("Мама", { exact: true }).first().click(),
   },
   { name: "14-window-chat", hash: "#/chat/c-anna-tg", size: { width: 520, height: 720 } },
+  { name: "15-media-chat", run: openMedia },
+  {
+    name: "16-media-viewer-image",
+    run: async (p) => {
+      await openMedia(p);
+      await p.getByLabel("Открыть lake.jpg").first().click();
+      await p.waitForTimeout(500);
+    },
+  },
+  {
+    name: "17-media-viewer-video",
+    run: async (p) => {
+      await openMedia(p);
+      await p.getByLabel("Открыть trip.mp4").first().click();
+      await p.keyboard.press("Space");
+      await p.waitForTimeout(800);
+    },
+  },
+  {
+    name: "18-media-round-sound",
+    run: async (p) => {
+      await openMedia(p);
+      await p.getByLabel("Видеосообщение").first().click();
+      await p.waitForTimeout(700);
+    },
+  },
+  {
+    name: "19-media-audio-bar",
+    run: async (p) => {
+      await openMedia(p);
+      await p.getByLabel("Воспроизвести").first().click();
+      await p.waitForTimeout(900);
+    },
+  },
 ];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });

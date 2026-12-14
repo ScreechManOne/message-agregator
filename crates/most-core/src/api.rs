@@ -14,8 +14,8 @@ use most_connector::{ConnectorError, FlowId, LoginId, LoginInput, LoginSession, 
 use most_types::{
     AccountId, ConnectedAccount, ConnectionState, Contact, ContactId, Conversation,
     ConversationFilter, ConversationId, DeliveryStatus, ExportFormat, ExportResult, Folder,
-    FolderRule, MergeSuggestion, Message, MessageId, OutgoingMessage, Participant, SearchHit,
-    SearchQuery, ServiceKind, TimelinePage, TimestampMs, UserId,
+    FolderRule, MediaId, MergeSuggestion, Message, MessageId, OutgoingMessage, Participant,
+    SearchHit, SearchQuery, ServiceKind, TimelinePage, TimestampMs, UserId,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -164,6 +164,34 @@ pub enum CoreEvent {
 /// Receiver of [`CoreEvent`]s. Slow receivers lose the oldest events and must then reload.
 pub type EventReceiver = broadcast::Receiver<CoreEvent>;
 
+/// Which version of a media file to fetch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum MediaVariant {
+    /// The file as it was sent.
+    Original,
+    /// A still picture that fits into the box (made by the server or by the core). The
+    /// core clamps the sides to 16..=1280.
+    Thumbnail {
+        /// Box width in pixels.
+        width: u32,
+        /// Box height in pixels.
+        height: u32,
+    },
+}
+
+/// A media file on the local disk, ready for the webview to show or play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct MediaFile {
+    /// Absolute path inside the media cache.
+    pub path: String,
+    /// MIME type of the file.
+    pub mime: String,
+    /// Size in bytes.
+    #[specta(type = u32)]
+    pub size_bytes: u64,
+}
+
 /// Everything the interface can ask the core to do.
 #[async_trait]
 pub trait CoreApi: Send + Sync {
@@ -218,6 +246,15 @@ pub trait CoreApi: Send + Sync {
     /// Disconnects an account.
     async fn disconnect_account(&self, account: AccountId) -> CoreResult<()>;
 
+    /// Returns a media file from the disk cache, downloading and decrypting it on the first
+    /// request. `mime` is the type announced by the message (a hint for the file name).
+    async fn get_media(
+        &self,
+        media: MediaId,
+        variant: MediaVariant,
+        mime: String,
+    ) -> CoreResult<MediaFile>;
+
     /// Lists merged contacts.
     async fn list_contacts(&self) -> CoreResult<Vec<Contact>>;
 
@@ -252,5 +289,7 @@ pub fn register_types(types: specta::Types) -> specta::Types {
         .register::<CoreError>()
         .register::<ServerLogin>()
         .register::<SessionInfo>()
+        .register::<MediaVariant>()
+        .register::<MediaFile>()
         .register::<CoreEvent>()
 }

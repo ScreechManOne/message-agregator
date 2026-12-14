@@ -17,17 +17,18 @@ use matrix_sdk::{Client, RoomState};
 use most_connector::{FlowId, LoginId, LoginInput, LoginSession, LoginStep};
 use most_types::{
     AccountId, ConnectedAccount, Contact, ContactId, Conversation, ConversationFilter,
-    ConversationId, ExportFormat, ExportResult, Folder, FolderRule, MergeSuggestion, Message,
-    MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind, TimelinePage, UserId,
+    ConversationId, ExportFormat, ExportResult, Folder, FolderRule, MediaId, MergeSuggestion,
+    Message, MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind, TimelinePage, UserId,
 };
 use tokio::sync::{RwLock, broadcast};
 
 use crate::api::{
-    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, ServerLogin,
-    SessionInfo, StubCore,
+    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, MediaFile,
+    MediaVariant, ServerLogin, SessionInfo, StubCore,
 };
 use crate::client::rooms::conversation_of;
 use crate::client::{self, CoreConfig};
+use crate::media::MediaCache;
 use crate::store::BridgeCache;
 use crate::sync::{SyncDriver, unread_total};
 use crate::timeline::Timelines;
@@ -48,6 +49,7 @@ pub struct MatrixCore {
     events: broadcast::Sender<CoreEvent>,
     timelines: Timelines,
     bridges: Arc<BridgeCache>,
+    media: MediaCache,
     delegate: Arc<dyn CoreApi>,
 }
 
@@ -69,8 +71,10 @@ impl MatrixCore {
     pub fn with_delegate(config: CoreConfig, delegate: Arc<dyn CoreApi>) -> Self {
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
         let bridges = Arc::new(BridgeCache::open(config.data_dir.join("bridges.json")));
+        let media = MediaCache::new(config.data_dir.join("media"), config.media_cache_bytes);
         Self {
             config,
+            media,
             session: RwLock::new(None),
             events,
             timelines: Timelines::default(),
@@ -301,6 +305,16 @@ impl CoreApi for MatrixCore {
 
     async fn disconnect_account(&self, account: AccountId) -> CoreResult<()> {
         self.delegate.disconnect_account(account).await
+    }
+
+    async fn get_media(
+        &self,
+        media: MediaId,
+        variant: MediaVariant,
+        mime: String,
+    ) -> CoreResult<MediaFile> {
+        let (client, _) = self.client().await?;
+        crate::media::fetch(&client, &self.media, &media, variant, &mime).await
     }
 
     async fn list_contacts(&self) -> CoreResult<Vec<Contact>> {

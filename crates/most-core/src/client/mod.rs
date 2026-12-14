@@ -18,6 +18,8 @@ pub struct CoreConfig {
     pub data_dir: PathBuf,
     /// Device name shown in the Most server's device list.
     pub device_name: String,
+    /// Size limit of the downloaded media cache in bytes; the oldest files are deleted first.
+    pub media_cache_bytes: u64,
 }
 
 impl CoreConfig {
@@ -26,6 +28,7 @@ impl CoreConfig {
         Self {
             data_dir: data_dir.into(),
             device_name: "Most Desktop".into(),
+            media_cache_bytes: 1 << 30,
         }
     }
 }

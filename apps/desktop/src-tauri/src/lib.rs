@@ -64,6 +64,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::list_folders,
             commands::save_folder_rule,
             commands::export_chat,
+            commands::get_media,
+            commands::save_media,
             commands::open_chat_window,
             commands::open_quick_reply,
             commands::get_shell_settings,

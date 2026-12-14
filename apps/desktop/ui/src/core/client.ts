@@ -14,6 +14,9 @@ import type {
   Folder,
   LoginId,
   LoginSession,
+  MediaFile,
+  MediaId,
+  MediaVariant,
   LoginStep,
   Message,
   MessageId,
@@ -57,6 +60,10 @@ export interface CoreClient {
     format: ExportFormat,
     path: string,
   ): Promise<ExportResult>;
+  /** A media file on disk (downloaded and decrypted on first use). */
+  getMedia(media: MediaId, variant: MediaVariant, mime: string): Promise<MediaFile>;
+  /** Saves a media file to the Downloads folder and returns its path. Only the Tauri shell can. */
+  saveMedia?(media: MediaId, mime: string, fileName: string): Promise<string>;
   /** Opens the conversation in its own window. Only the Tauri shell has windows. */
   openChatWindow?(conversation: ConversationId, title: string): Promise<void>;
   /** Opens the quick-reply mini window. Only the Tauri shell has windows. */

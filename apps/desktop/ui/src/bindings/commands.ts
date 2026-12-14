@@ -29,6 +29,8 @@ export const commands = {
 	listFolders: (options?: InvokeOptions) => __TAURI_INVOKE<Folder_Serialize[]>("list_folders", undefined, options),
 	saveFolderRule: (rule: FolderRule_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Folder_Serialize>("save_folder_rule", { rule }, options),
 	exportChat: (conversation: ConversationId, format: ExportFormat, path: string, options?: InvokeOptions) => __TAURI_INVOKE<ExportResult>("export_chat", { conversation, format, path }, options),
+	getMedia: (media: MediaId, variant: MediaVariant, mime: string, options?: InvokeOptions) => __TAURI_INVOKE<MediaFile>("get_media", { media, variant, mime }, options),
+	saveMedia: (media: MediaId, mime: string, fileName: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("save_media", { media, mime, fileName }, options),
 	/** Opens a conversation in its own window. */
 	openChatWindow: (conversation: ConversationId, title: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_window", { conversation, title }, options),
 	/** Opens the quick-reply mini window. */
@@ -659,8 +661,32 @@ data: string } |
 /**  The new account. */
 account: ConnectedAccount };
 
+/**  A media file on the local disk, ready for the webview to show or play. */
+export type MediaFile = {
+	/**  Absolute path inside the media cache. */
+	path: string,
+	/**  MIME type of the file. */
+	mime: string,
+	/**  Size in bytes. */
+	size_bytes: number,
+};
+
 /**  Opaque handle of a media file (attachment, avatar) resolved by the core. */
 export type MediaId = string;
+
+/**  Which version of a media file to fetch. */
+export type MediaVariant = 
+/**  The file as it was sent. */
+{ type: "original" } | 
+/**
+ *  A still picture that fits into the box (made by the server or by the core). The
+ *  core clamps the sides to 16..=1280.
+ */
+{ type: "thumbnail"; 
+/**  Box width in pixels. */
+width: number; 
+/**  Box height in pixels. */
+height: number };
 
 /**  Proposal to merge two contacts that look like the same person. */
 export type MergeSuggestion = {
@@ -712,10 +738,28 @@ caption?: string | null } |
 attachment: Attachment_Deserialize; 
 /**  Optional caption. */
 caption?: string | null } | 
+/**  Video, round video message or looping GIF. */
+{ type: "video"; 
+/**  The video file. */
+attachment: Attachment_Deserialize; 
+/**  Optional caption. */
+caption?: string | null; 
+/**  How the interface plays it. */
+kind: VideoKind; 
+/**  Preview frame delivered by the service, if any. */
+thumbnail?: MediaId | null } | 
+/**  Music or another audio file (not a voice message). */
+{ type: "audio"; 
+/**  The audio file. */
+attachment: Attachment_Deserialize; 
+/**  Optional caption. */
+caption?: string | null } | 
 /**  Voice message. */
 { type: "voice"; 
 /**  The audio file. */
-attachment: Attachment_Deserialize } | 
+attachment: Attachment_Deserialize; 
+/**  Loudness bars from 0 to 255 for the waveform; empty when the service sent none. */
+waveform: number[] } | 
 /**  System notice, including "incoming call". */
 { type: "notice"; 
 /**  Kind of the notice. */
@@ -755,10 +799,28 @@ caption: string | null } |
 attachment: Attachment_Serialize; 
 /**  Optional caption. */
 caption: string | null } | 
+/**  Video, round video message or looping GIF. */
+{ type: "video"; 
+/**  The video file. */
+attachment: Attachment_Serialize; 
+/**  Optional caption. */
+caption: string | null; 
+/**  How the interface plays it. */
+kind: VideoKind; 
+/**  Preview frame delivered by the service, if any. */
+thumbnail: MediaId | null } | 
+/**  Music or another audio file (not a voice message). */
+{ type: "audio"; 
+/**  The audio file. */
+attachment: Attachment_Serialize; 
+/**  Optional caption. */
+caption: string | null } | 
 /**  Voice message. */
 { type: "voice"; 
 /**  The audio file. */
-attachment: Attachment_Serialize } | 
+attachment: Attachment_Serialize; 
+/**  Loudness bars from 0 to 255 for the waveform; empty when the service sent none. */
+waveform: number[] } | 
 /**  System notice, including "incoming call". */
 { type: "notice"; 
 /**  Kind of the notice. */
@@ -1231,6 +1293,15 @@ export type UpdateInfo_Serialize = {
 
 /**  Identifier of a Most user (the app account, independent of connected messengers). */
 export type UserId = string;
+
+/**  How a video is shown and played. */
+export type VideoKind = 
+/**  Ordinary video with controls. */
+"video" | 
+/**  Round video message ("кружок"): plays in a circle, muted loop until tapped. */
+"round" | 
+/**  Short silent clip that autoplays in a loop. */
+"gif";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

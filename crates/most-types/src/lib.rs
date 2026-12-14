@@ -41,6 +41,7 @@ pub fn register_types(types: specta::Types) -> specta::Types {
         .register::<Participant>()
         .register::<NoticeKind>()
         .register::<Attachment>()
+        .register::<VideoKind>()
         .register::<EmailAddress>()
         .register::<MessageBody>()
         .register::<Reaction>()

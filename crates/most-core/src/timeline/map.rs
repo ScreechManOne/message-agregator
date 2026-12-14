@@ -5,7 +5,7 @@
 
 use most_types::{
     Attachment, ConversationId, DeliveryStatus, Message, MessageBody, MessageId, NoticeKind,
-    Participant, Reaction, TimestampMs,
+    Participant, Reaction, TimestampMs, VideoKind,
 };
 use serde_json::Value;
 
@@ -118,14 +118,26 @@ pub fn body_from_content(content: &Value) -> MessageBody {
             None => text_body(body),
         },
         "m.audio" => match attachment(content, "audio") {
-            Some(attachment) if is_voice(content) => MessageBody::Voice { attachment },
-            Some(attachment) => MessageBody::File {
+            Some(attachment) if is_voice(content) => MessageBody::Voice {
+                waveform: waveform(content),
+                attachment,
+            },
+            Some(attachment) => MessageBody::Audio {
                 caption: caption(content),
                 attachment,
             },
             None => text_body(body),
         },
-        "m.file" | "m.video" => match attachment(content, "file") {
+        "m.video" => match attachment(content, "video") {
+            Some(attachment) => MessageBody::Video {
+                caption: caption(content),
+                kind: video_kind(content, &attachment),
+                thumbnail: thumbnail(content),
+                attachment,
+            },
+            None => text_body(body),
+        },
+        "m.file" => match attachment(content, "file") {
             Some(attachment) => MessageBody::File {
                 caption: caption(content),
                 attachment,
@@ -150,6 +162,83 @@ fn text_body(text: &str) -> MessageBody {
 /// `m.audio` with the `org.matrix.msc3245.voice` marker is a voice message.
 fn is_voice(content: &Value) -> bool {
     content.get("org.matrix.msc3245.voice").is_some() || content.get("m.voice").is_some()
+}
+
+/// Longest side of a round video message on Telegram, in pixels.
+const ROUND_MAX_SIDE: u32 = 640;
+/// Round video messages last at most a minute.
+const ROUND_MAX_MS: u32 = 60_000;
+
+/// Decides how a video is played: bridges mark round messages and GIFs with vendor flags in
+/// `info` (mautrix: `fi.mau.telegram.round_message`, `fi.mau.gif`, `fi.mau.autoplay`,
+/// `fi.mau.loop`, `fi.mau.no_audio`). Without flags a square clip up to a minute long is
+/// taken for a round message, because that is what Telegram produces.
+pub fn video_kind(content: &Value, attachment: &Attachment) -> VideoKind {
+    let flag = |key: &str| {
+        [content.get(key), content.pointer(&format!("/info/{key}"))]
+            .into_iter()
+            .flatten()
+            .any(|v| v.as_bool().unwrap_or(!v.is_null()))
+    };
+    if flag("fi.mau.telegram.round_message") || flag("fi.mau.round_message") {
+        return VideoKind::Round;
+    }
+    if flag("fi.mau.gif") || (flag("fi.mau.loop") && flag("fi.mau.no_audio")) {
+        return VideoKind::Gif;
+    }
+    if let (Some(w), Some(h)) = (attachment.width, attachment.height) {
+        let short = attachment.duration_ms.is_none_or(|d| d <= ROUND_MAX_MS);
+        if w == h && w <= ROUND_MAX_SIDE && short {
+            return VideoKind::Round;
+        }
+    }
+    VideoKind::Video
+}
+
+/// Preview frame of a video (`info.thumbnail_url`, or the encrypted `thumbnail_file`).
+fn thumbnail(content: &Value) -> Option<most_types::MediaId> {
+    let info = content.get("info")?;
+    source_id(info.get("thumbnail_url"), info.get("thumbnail_file"))
+}
+
+/// Loudness bars of a voice message: MSC1767 gives up to 120 values from 0 to 1024; they are
+/// reduced to at most [`WAVEFORM_BARS`] bars of 0 to 255.
+fn waveform(content: &Value) -> Vec<u8> {
+    let raw: Vec<f64> = content
+        .pointer("/org.matrix.msc1767.audio/waveform")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    resample_waveform(&raw, 1024.0)
+}
+
+/// Number of bars the interface draws.
+pub const WAVEFORM_BARS: usize = 48;
+
+/// Reduces `values` (0..=`max`) to at most [`WAVEFORM_BARS`] bars of 0..=255 (average per bar).
+pub fn resample_waveform(values: &[f64], max: f64) -> Vec<u8> {
+    if values.is_empty() || max <= 0.0 {
+        return Vec::new();
+    }
+    let bars = values.len().min(WAVEFORM_BARS);
+    (0..bars)
+        .map(|i| {
+            let from = i * values.len() / bars;
+            let to = ((i + 1) * values.len() / bars).max(from + 1);
+            let slice = &values[from..to];
+            let avg = slice.iter().sum::<f64>() / slice.len() as f64;
+            (avg / max * 255.0).clamp(0.0, 255.0).round() as u8
+        })
+        .collect()
+}
+
+/// Media id of a plain (`url`) or encrypted (`file`) source. Encrypted sources keep their
+/// whole JSON after the `enc:` prefix, because decryption needs the key.
+fn source_id(url: Option<&Value>, file: Option<&Value>) -> Option<most_types::MediaId> {
+    if let Some(file) = file.filter(|f| f.get("url").is_some() && f.get("key").is_some()) {
+        return Some(most_types::MediaId::new(format!("enc:{file}")));
+    }
+    url.and_then(Value::as_str).map(most_types::MediaId::new)
 }
 
 /// Bridges announce calls as plain notices; recognize the common wordings so the interface can
@@ -180,10 +269,7 @@ fn caption(content: &Value) -> Option<String> {
 }
 
 fn attachment(content: &Value, default_name: &str) -> Option<Attachment> {
-    let url = content
-        .get("url")
-        .and_then(Value::as_str)
-        .or_else(|| content.pointer("/file/url").and_then(Value::as_str))?;
+    let id = source_id(content.get("url"), content.get("file"))?;
     let info = content.get("info");
     let int = |key: &str| info.and_then(|i| i.get(key)).and_then(Value::as_u64);
     let name = content
@@ -194,7 +280,7 @@ fn attachment(content: &Value, default_name: &str) -> Option<Attachment> {
         .unwrap_or(default_name)
         .to_owned();
     Some(Attachment {
-        id: most_types::MediaId::new(url),
+        id,
         name,
         mime: info
             .and_then(|i| i.get("mimetype"))
@@ -342,7 +428,8 @@ mod tests {
         let MessageBody::File { attachment, .. } = body_from_content(&content) else {
             panic!("not a file");
         };
-        assert_eq!(attachment.id.as_str(), "mxc://example.org/enc");
+        assert!(attachment.id.as_str().starts_with("enc:{"));
+        assert!(attachment.id.as_str().contains("mxc://example.org/enc"));
         assert_eq!(attachment.mime, "application/pdf");
     }
 
@@ -353,13 +440,83 @@ mod tests {
             "info": {"mimetype": "audio/ogg", "duration": 4200},
             "org.matrix.msc3245.voice": {}
         });
-        let MessageBody::Voice { attachment } = body_from_content(&voice) else {
+        let MessageBody::Voice { attachment, .. } = body_from_content(&voice) else {
             panic!("not a voice message");
         };
         assert_eq!(attachment.duration_ms, Some(4200));
 
         let song = json!({"msgtype": "m.audio", "body": "song.mp3", "url": "mxc://e/s"});
-        assert!(matches!(body_from_content(&song), MessageBody::File { .. }));
+        assert!(matches!(
+            body_from_content(&song),
+            MessageBody::Audio { .. }
+        ));
+    }
+
+    #[test]
+    fn voice_waveform_is_reduced_to_bars() {
+        let voice = json!({
+            "msgtype": "m.audio", "body": "v.ogg", "url": "mxc://e/v",
+            "org.matrix.msc3245.voice": {},
+            "org.matrix.msc1767.audio": {"duration": 1000, "waveform": [0, 1024, 512, 512]}
+        });
+        let MessageBody::Voice { waveform, .. } = body_from_content(&voice) else {
+            panic!("not a voice message");
+        };
+        assert_eq!(waveform, vec![0, 255, 128, 128]);
+        let long: Vec<f64> = (0..120).map(|i| f64::from(i) * 8.0).collect();
+        assert_eq!(resample_waveform(&long, 1024.0).len(), WAVEFORM_BARS);
+        assert!(resample_waveform(&[], 1024.0).is_empty());
+    }
+
+    fn video(extra: Value, w: u32, h: u32, ms: u32) -> MessageBody {
+        let mut content = json!({
+            "msgtype": "m.video", "body": "clip.mp4", "url": "mxc://e/v",
+            "info": {"mimetype": "video/mp4", "w": w, "h": h, "duration": ms,
+                     "thumbnail_url": "mxc://e/t"}
+        });
+        content["info"]
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        body_from_content(&content)
+    }
+
+    #[test]
+    fn video_kinds() {
+        let kind = |b: MessageBody| match b {
+            MessageBody::Video { kind, .. } => kind,
+            other => panic!("not a video: {other:?}"),
+        };
+        assert_eq!(kind(video(json!({}), 1280, 720, 9000)), VideoKind::Video);
+        assert_eq!(kind(video(json!({}), 384, 384, 12_000)), VideoKind::Round);
+        // A long square video is not a round message.
+        assert_eq!(kind(video(json!({}), 384, 384, 300_000)), VideoKind::Video);
+        assert_eq!(
+            kind(video(
+                json!({"fi.mau.telegram.round_message": true}),
+                480,
+                270,
+                5000
+            )),
+            VideoKind::Round
+        );
+        assert_eq!(
+            kind(video(json!({"fi.mau.gif": true}), 480, 270, 3000)),
+            VideoKind::Gif
+        );
+        assert_eq!(
+            kind(video(
+                json!({"fi.mau.loop": true, "fi.mau.no_audio": true}),
+                480,
+                270,
+                3000
+            )),
+            VideoKind::Gif
+        );
+        let MessageBody::Video { thumbnail, .. } = video(json!({}), 1, 2, 3) else {
+            panic!()
+        };
+        assert_eq!(thumbnail.unwrap().as_str(), "mxc://e/t");
     }
 
     #[test]

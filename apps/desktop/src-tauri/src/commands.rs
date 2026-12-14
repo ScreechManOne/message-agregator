@@ -4,12 +4,15 @@
 use std::sync::Arc;
 
 use most_connector::{FlowId, LoginId, LoginInput, LoginSession, LoginStep};
-use most_core::api::{CoreApi, CoreError, CoreErrorCode, CoreResult, ServerLogin, SessionInfo};
+use most_core::api::{
+    CoreApi, CoreError, CoreErrorCode, CoreResult, MediaFile, MediaVariant, ServerLogin,
+    SessionInfo,
+};
 use most_core::{AppInfo, Core};
 use most_types::{
     AccountId, ConnectedAccount, Contact, ContactId, Conversation, ConversationFilter,
-    ConversationId, ExportFormat, ExportResult, Folder, FolderRule, MergeSuggestion, Message,
-    MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind, TimelinePage,
+    ConversationId, ExportFormat, ExportResult, Folder, FolderRule, MediaId, MergeSuggestion,
+    Message, MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind, TimelinePage,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -167,6 +170,16 @@ pub async fn export_chat(
     core.0.export_chat(conversation, format, path).await
 }
 
+#[tauri::command]
+pub async fn get_media(
+    core: Core_<'_>,
+    media: MediaId,
+    variant: MediaVariant,
+    mime: String,
+) -> CoreResult<MediaFile> {
+    core.0.get_media(media, variant, mime).await
+}
+
 // ---- Shell features ----
 
 /// Opens a conversation in its own window.
@@ -227,4 +240,68 @@ pub async fn check_for_updates(app: AppHandle) -> CoreResult<Option<UpdateInfo>>
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> CoreResult<()> {
     updater::install(&app).await
+}
+
+// Copies a media file into the user's Downloads folder and returns the new path. An existing
+// file is never overwritten: `photo.jpg` becomes `photo (1).jpg`.
+#[tauri::command]
+pub async fn save_media(
+    app: AppHandle,
+    core: Core_<'_>,
+    media: MediaId,
+    mime: String,
+    file_name: String,
+) -> CoreResult<String> {
+    use tauri::Manager as _;
+    let file = core
+        .0
+        .get_media(media, MediaVariant::Original, mime)
+        .await?;
+    let dir = app.path().download_dir().map_err(shell_error)?;
+    let target = unique_target(&dir, &file_name);
+    std::fs::create_dir_all(&dir).map_err(shell_error)?;
+    std::fs::copy(&file.path, &target).map_err(shell_error)?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// A path in `dir` for `file_name` that does not exist yet and cannot leave `dir`.
+pub fn unique_target(dir: &std::path::Path, file_name: &str) -> std::path::PathBuf {
+    let base = std::path::Path::new(file_name)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .filter(|n| !n.is_empty() && n != "." && n != "..")
+        .unwrap_or_else(|| "file".to_owned());
+    let path = std::path::Path::new(&base);
+    let stem = path
+        .file_stem()
+        .map_or_else(|| "file".to_owned(), |s| s.to_string_lossy().into_owned());
+    let ext = path.extension().map(|e| e.to_string_lossy().into_owned());
+    let mut candidate = dir.join(&base);
+    let mut n = 1;
+    while candidate.exists() {
+        let name = match &ext {
+            Some(e) => format!("{stem} ({n}).{e}"),
+            None => format!("{stem} ({n})"),
+        };
+        candidate = dir.join(name);
+        n += 1;
+    }
+    candidate
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unique_target;
+
+    #[test]
+    fn save_target_is_unique_and_stays_in_the_folder() {
+        let dir = std::env::temp_dir().join(format!("most-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(unique_target(&dir, "a.jpg"), dir.join("a.jpg"));
+        std::fs::write(dir.join("a.jpg"), b"x").unwrap();
+        assert_eq!(unique_target(&dir, "a.jpg"), dir.join("a (1).jpg"));
+        assert_eq!(unique_target(&dir, "../../evil.sh"), dir.join("evil.sh"));
+        assert_eq!(unique_target(&dir, ".."), dir.join("file"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

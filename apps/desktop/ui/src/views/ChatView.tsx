@@ -1,5 +1,7 @@
 import { createEffect, For, on, Show } from "solid-js";
 import { ArrowLeft, Download, PanelRight, Phone, Search, SquareArrowOutUpRight } from "lucide-solid";
+import { AudioBar } from "../components/AudioBar";
+import { MediaViewer } from "../components/MediaViewer";
 import { Avatar } from "../components/Avatar";
 import { Composer } from "../components/Composer";
 import { MessageBubble } from "../components/MessageBubble";
@@ -106,6 +108,8 @@ export function ChatView(props: {
                 <button type="button" class="btn" onClick={() => s.ignore(c().id)}>{t("request.ignore")}</button>
               </div>
             </Show>
+            <AudioBar />
+            <MediaViewer />
             <div class="timeline" ref={scroller} aria-live="polite" aria-busy={s.loadingChat()}>
               <Show when={!s.loadingChat()} fallback={<div class="sk-timeline"><i /><i /><i /></div>}>
                 <For each={s.messages()}>

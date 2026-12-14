@@ -24,6 +24,8 @@ export function createTauriCore(): CoreClient {
     listContacts: () => commands.listContacts(),
     listFolders: () => commands.listFolders(),
     exportChat: (conversation, format, path) => commands.exportChat(conversation, format, path),
+    getMedia: (media, variant, mime) => commands.getMedia(media, variant, mime),
+    saveMedia: (media, mime, fileName) => commands.saveMedia(media, mime, fileName),
     subscribe(handler) {
       const pending = events.coreEventMsg.listen((e) => handler(e.payload));
       return () => void pending.then((off) => off());

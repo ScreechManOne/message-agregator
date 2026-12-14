@@ -110,6 +110,15 @@ pub fn searchable_text(body: &MessageBody) -> String {
         | MessageBody::File {
             attachment,
             caption,
+        }
+        | MessageBody::Video {
+            attachment,
+            caption,
+            ..
+        }
+        | MessageBody::Audio {
+            attachment,
+            caption,
         } => format!(
             "{} {}",
             caption.clone().unwrap_or_default(),
@@ -123,7 +132,11 @@ pub fn searchable_text(body: &MessageBody) -> String {
 fn has_attachments(body: &MessageBody) -> bool {
     match body {
         MessageBody::Email { attachments, .. } => !attachments.is_empty(),
-        MessageBody::Image { .. } | MessageBody::File { .. } | MessageBody::Voice { .. } => true,
+        MessageBody::Image { .. }
+        | MessageBody::File { .. }
+        | MessageBody::Video { .. }
+        | MessageBody::Audio { .. }
+        | MessageBody::Voice { .. } => true,
         MessageBody::Text { .. } | MessageBody::Notice { .. } => false,
     }
 }
