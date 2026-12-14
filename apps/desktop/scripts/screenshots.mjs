@@ -16,6 +16,10 @@ const openMedia = async (p) => {
   await open("Даша")(p);
   await p.waitForTimeout(2200);
 };
+const viaMenu = (name) => async (p) => {
+  await p.getByLabel("Меню").click();
+  await p.getByRole("menuitem", { name }).click();
+};
 const screens = [
   { name: "01-chat", run: open("Анна Смирнова") },
   {
@@ -44,12 +48,12 @@ const screens = [
   {
     name: "06-requests",
     run: async (p) => {
-      await p.getByLabel("Запросы").first().click();
+      await p.getByRole("tab", { name: "Запросы" }).click();
       await open("Неизвестный")(p);
     },
   },
-  { name: "07-analytics", run: (p) => p.getByLabel("Аналитика").first().click() },
-  { name: "08-settings", run: (p) => p.getByLabel("Настройки").first().click() },
+  { name: "07-analytics", run: viaMenu("Аналитика") },
+  { name: "08-settings", run: viaMenu("Настройки") },
   {
     name: "09-palette",
     run: async (p) => {
@@ -62,7 +66,7 @@ const screens = [
   {
     name: "15-themes-browser",
     run: async (p) => {
-      await p.getByLabel("Настройки").first().click();
+      await viaMenu("Настройки")(p);
       await p.getByText("Найти темы").click();
       await p.getByText("Лес", { exact: true }).waitFor();
       await p.getByText("Установить").first().click();
@@ -73,14 +77,14 @@ const screens = [
   {
     name: "16-theme-applied",
     run: async (p) => {
-      await p.getByLabel("Настройки").first().click();
+      await viaMenu("Настройки")(p);
       await p.getByText("Найти темы").click();
       await p.getByText("Лес", { exact: true }).waitFor();
       await p.getByText("Установить").first().click();
       await p.getByText("Установлена").waitFor();
       await p.getByText("Применить").last().click();
       await p.waitForTimeout(300);
-      await p.getByLabel("Входящие").first().click();
+      await p.getByRole("button", { name: "К чатам" }).click();
       await p.getByText("Анна Смирнова", { exact: true }).first().click();
     },
   },

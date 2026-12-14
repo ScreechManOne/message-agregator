@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { Plus, Unplug } from "lucide-solid";
 import { ServiceBadge } from "../components/ServiceBadge";
+import { BackLink } from "../components/BackLink";
 import { locale, setLocale, t, type Key } from "../i18n";
 import { serviceKey } from "../services";
 import { ThemeBrowser } from "./ThemeBrowser";
@@ -19,6 +20,7 @@ export function Settings() {
   }
   return (
     <section class="page">
+      <BackLink />
       <h1>{t("settings.title")}</h1>
       <h3>{t("settings.appearance")}</h3>
       <div class="setting-row">

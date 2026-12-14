@@ -1,5 +1,6 @@
 import { For } from "solid-js";
 import type { Metric } from "../bindings/types";
+import { BackLink } from "../components/BackLink";
 import { t, type Key } from "../i18n";
 
 const METRICS: Metric[] = [
@@ -11,6 +12,7 @@ const METRICS: Metric[] = [
 export function Analytics() {
   return (
     <section class="page">
+      <BackLink />
       <h1>{t("analytics.title")}</h1>
       <p class="lead">{t("analytics.lead")}</p>
       <div class="metric-grid">
