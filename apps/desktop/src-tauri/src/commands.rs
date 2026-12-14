@@ -46,29 +46,41 @@ pub fn app_info(core: State<'_, Core>) -> AppInfo {
 
 // ---- Commands one to one with `CoreApi` ----
 
-#[tauri::command]
-pub async fn login_server(core: Core_<'_>, login: ServerLogin) -> CoreResult<SessionInfo> {
-    core.0.login_server(login).await
-}
-
-/// Server address the login screen offers first: `MOST_SERVER_URL` from the environment at
-/// run time, else the one the build was made with. Empty when neither is set.
+/// Server address of this build (`MOST_SERVER_URL` at build time). The interface never shows
+/// it. Debug builds also read it from the environment, for development and tests. Empty when
+/// the build has none.
 #[tauri::command]
 pub fn default_server_url() -> String {
-    std::env::var("MOST_SERVER_URL")
-        .ok()
-        .or_else(|| option_env!("MOST_SERVER_URL").map(str::to_owned))
-        .unwrap_or_default()
+    let built = option_env!("MOST_SERVER_URL").map(str::to_owned);
+    if cfg!(debug_assertions) {
+        std::env::var("MOST_SERVER_URL").ok().or(built)
+    } else {
+        built
+    }
+    .unwrap_or_default()
+}
+
+/// What the interface may know about a session: no server address, no Matrix id.
+fn public(mut info: SessionInfo) -> SessionInfo {
+    info.server_url = String::new();
+    let local = info.user.as_str().trim_start_matches('@');
+    info.user = most_types::UserId::new(local.split(':').next().unwrap_or(local));
+    info
+}
+
+#[tauri::command]
+pub async fn login_server(core: Core_<'_>, login: ServerLogin) -> CoreResult<SessionInfo> {
+    core.0.login_server(login).await.map(public)
 }
 
 #[tauri::command]
 pub async fn register_server(core: Core_<'_>, login: ServerLogin) -> CoreResult<SessionInfo> {
-    core.0.register_server(login).await
+    core.0.register_server(login).await.map(public)
 }
 
 #[tauri::command]
 pub async fn current_session(core: Core_<'_>) -> CoreResult<Option<SessionInfo>> {
-    core.0.current_session().await
+    core.0.current_session().await.map(|s| s.map(public))
 }
 
 #[tauri::command]

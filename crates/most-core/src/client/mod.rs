@@ -67,7 +67,7 @@ pub(crate) async fn build_client(config: &CoreConfig, server_url: &str) -> CoreR
         .sqlite_store(store_dir(&config.data_dir), None)
         .build()
         .await
-        .map_err(|e| CoreError::new(CoreErrorCode::Network, e.to_string()))
+        .map_err(|e| CoreError::new(CoreErrorCode::Network, redact(&e.to_string(), server_url)))
 }
 
 /// Logs in with the Most account and saves the session.
@@ -82,7 +82,7 @@ pub(crate) async fn login(
         .login_username(&username, &login.password)
         .initial_device_display_name(&config.device_name)
         .await
-        .map_err(login_error)?;
+        .map_err(|e| login_error(e, &login.server_url))?;
     let session = client
         .matrix_auth()
         .session()
@@ -155,13 +155,32 @@ fn internal(err: impl std::fmt::Display) -> CoreError {
     CoreError::new(CoreErrorCode::Internal, err.to_string())
 }
 
-fn login_error(err: matrix_sdk::Error) -> CoreError {
+/// Removes the server address from a message: the interface must never show it.
+pub(crate) fn redact(message: &str, server_url: &str) -> String {
+    let host = server_url
+        .split("://")
+        .last()
+        .unwrap_or(server_url)
+        .trim_end_matches('/');
+    let mut out = message.to_owned();
+    for secret in [server_url.trim_end_matches('/'), host] {
+        if !secret.is_empty() {
+            out = out.replace(secret, "сервер");
+        }
+    }
+    out
+}
+
+fn login_error(err: matrix_sdk::Error, server_url: &str) -> CoreError {
     use matrix_sdk::ruma::api::error::ErrorKind;
     match err.client_api_error_kind() {
         Some(ErrorKind::Forbidden | ErrorKind::UserDeactivated) => {
             CoreError::new(CoreErrorCode::NotLoggedIn, "Wrong email or password")
         }
-        Some(_) => CoreError::new(CoreErrorCode::Internal, err.to_string()),
-        None => CoreError::new(CoreErrorCode::Network, err.to_string()),
+        Some(_) => CoreError::new(
+            CoreErrorCode::Internal,
+            redact(&err.to_string(), server_url),
+        ),
+        None => CoreError::new(CoreErrorCode::Network, redact(&err.to_string(), server_url)),
     }
 }

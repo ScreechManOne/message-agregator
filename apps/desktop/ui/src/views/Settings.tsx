@@ -67,7 +67,7 @@ export function Settings() {
       <Show when={s.session()}>
         {(info) => (
           <p class="muted small">
-            {info().display_name} · {info().server_url}{" "}
+            {info().display_name}{" "}
             <button type="button" class="link-btn" onClick={() => void s.logout()}>{t("settings.logout")}</button>
           </p>
         )}

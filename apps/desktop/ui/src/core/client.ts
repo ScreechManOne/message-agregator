@@ -51,7 +51,7 @@ export interface ThemeClient {
 
 export interface CoreClient {
   themes: ThemeClient;
-  /** Server address the login screen offers first (empty when the build has none). */
+  /** Server address of this build. It is never shown to the user; empty when the build has none. */
   defaultServerUrl(): Promise<string>;
   /** The saved session, `null` when the login screen has to be shown. */
   currentSession(): Promise<SessionInfo | null>;

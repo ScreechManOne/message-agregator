@@ -13,8 +13,9 @@ export const commands = {
 	/** Facts about the app (name, version). */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/**
-	 * Server address the login screen offers first: `MOST_SERVER_URL` from the environment at
-	 * run time, else the one the build was made with. Empty when neither is set.
+	 * Server address of this build (`MOST_SERVER_URL` at build time). The interface never shows
+	 * it. Debug builds also read it from the environment, for development and tests. Empty when
+	 * the build has none.
 	 */
 	defaultServerUrl: (options?: InvokeOptions) => __TAURI_INVOKE<string>("default_server_url", undefined, options),
 	loginServer: (login: ServerLogin, options?: InvokeOptions) => __TAURI_INVOKE<SessionInfo>("login_server", { login }, options),

@@ -225,7 +225,7 @@ export function createMockCore(now: number = Date.now()): CoreClient {
   return {
     themes: createMockThemes(),
     async defaultServerUrl() {
-      return "";
+      return "https://most.example.org";
     },
     async currentSession() {
       return { user: "u1", display_name: "demo", server_url: "https://most.example.org" };

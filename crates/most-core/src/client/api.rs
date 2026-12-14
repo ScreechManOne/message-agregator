@@ -92,12 +92,12 @@ impl ApiClient {
         let response = request
             .send()
             .await
-            .map_err(|e| CoreError::new(CoreErrorCode::Network, e.to_string()))?;
+            .map_err(|e| CoreError::new(CoreErrorCode::Network, e.without_url().to_string()))?;
         let status = response.status();
         let body = response
             .text()
             .await
-            .map_err(|e| CoreError::new(CoreErrorCode::Network, e.to_string()))?;
+            .map_err(|e| CoreError::new(CoreErrorCode::Network, e.without_url().to_string()))?;
         if !status.is_success() {
             return Err(map_error(status, &body));
         }
