@@ -31,6 +31,22 @@ jobs:
           docker compose config -q
           docker compose --profile most config -q
           docker compose -f docker-compose.yml -f docker-compose.ci.yml config -q
+      - name: Telegram keys added after the first run update the bridge config
+        run: |
+          rm -rf /tmp/dc && cp -r deploy /tmp/dc && cd /tmp/dc && rm -rf .env data
+          ./setup.sh --domain example.test --no-start
+          cfg=data/mautrix-telegram/config.yaml
+          grep -q 'api_id: 0$' "$cfg" || { echo 'cfg:'; cat "$cfg"; exit 1; }
+          strip() { grep -v -E '^[[:space:]]*api_(id|hash):' "$cfg"; }
+          strip > /tmp/others.before
+          ./setup.sh --telegram-api-id 12345 --telegram-api-hash 0123456789abcdef --no-start
+          grep -q 'api_id: 12345$' "$cfg"
+          grep -q 'api_hash: "0123456789abcdef"$' "$cfg"
+          strip | cmp - /tmp/others.before
+          ./setup.sh --telegram-api-id 777 --telegram-api-hash fedcba --no-start
+          grep -q 'api_id: 777$' "$cfg"
+          grep -q 'api_hash: "fedcba"$' "$cfg"
+          cp "$cfg" /tmp/before.yaml; ./setup.sh --no-start; cmp "$cfg" /tmp/before.yaml
       - name: No secrets or real addresses in tracked files
         run: |
           if git ls-files deploy | grep -E '(^|/)\.env$|/data/'; then
