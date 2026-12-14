@@ -84,6 +84,7 @@ fn accounts_and_conversations() {
     for st in [
         ConnectionState::Connected,
         ConnectionState::Connecting,
+        ConnectionState::Backfilling,
         ConnectionState::TransientDisconnect,
         ConnectionState::BadCredentials,
         ConnectionState::UnknownError,

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use most_connector::{DisplayKind, Field, FieldKind, LoginStep};
-use most_types::ConnectionState;
+use most_types::{ConnectionState, ImportedContact};
 
 /// One login flow as listed by `GET /login/flows`.
 #[derive(Debug, Clone, Deserialize)]
@@ -133,6 +133,32 @@ pub struct WireLogin {
 pub struct WireWhoami {
     #[serde(default)]
     pub logins: Vec<WireLogin>,
+}
+
+/// One entry of `GET /contacts`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WireContact {
+    /// Id of the user in the remote network.
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// Phone numbers, usernames and other handles, for example `tel:+79991234567`.
+    #[serde(default)]
+    pub identifiers: Vec<String>,
+    /// The bridge ghost that stands for this contact on the Matrix side.
+    #[serde(default)]
+    pub mxid: String,
+    /// Existing direct chat with the contact, if any.
+    #[serde(default)]
+    pub dm_room_mxid: String,
+}
+
+/// Response of `GET /contacts`.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WireContacts {
+    #[serde(default)]
+    pub contacts: Vec<WireContact>,
 }
 
 /// Error body of the bridge: `{"errcode": "...", "error": "..."}`.
@@ -279,13 +305,51 @@ pub fn translate_step(step: &WireStep) -> Result<Translated, TranslateError> {
     }
 }
 
+/// Turns a bridge contact into an [`ImportedContact`]. Entries without any id are dropped.
+///
+/// Identifiers look like `tel:+79991234567` or `telegram:username` (a `scheme:value` pair).
+pub fn imported_contact(c: &WireContact) -> Option<ImportedContact> {
+    if c.id.is_empty() {
+        return None;
+    }
+    let mut phone = None;
+    let mut username = None;
+    for ident in &c.identifiers {
+        let (scheme, value) = ident.split_once(':').unwrap_or(("", ident));
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        if scheme == "tel" {
+            phone.get_or_insert_with(|| value.to_owned());
+        } else {
+            username.get_or_insert_with(|| value.trim_start_matches('@').to_owned());
+        }
+    }
+    let display_name = if c.name.trim().is_empty() {
+        phone
+            .clone()
+            .or_else(|| username.clone())
+            .unwrap_or_else(|| c.id.clone())
+    } else {
+        c.name.trim().to_owned()
+    };
+    Some(ImportedContact {
+        external_id: c.id.clone(),
+        display_name,
+        phone,
+        username,
+    })
+}
+
 /// Maps a bridge state event to the standard [`ConnectionState`].
 ///
 /// `LOGGED_OUT` maps to `BadCredentials`: the session is gone and the user must log in again.
 pub fn connection_state(state_event: &str) -> ConnectionState {
     match state_event {
         "CONNECTED" => ConnectionState::Connected,
-        "STARTING" | "CONNECTING" | "BACKFILLING" => ConnectionState::Connecting,
+        "STARTING" | "CONNECTING" => ConnectionState::Connecting,
+        "BACKFILLING" => ConnectionState::Backfilling,
         "TRANSIENT_DISCONNECT" => ConnectionState::TransientDisconnect,
         "BAD_CREDENTIALS" | "LOGGED_OUT" => ConnectionState::BadCredentials,
         _ => ConnectionState::UnknownError,

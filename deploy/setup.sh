@@ -188,6 +188,9 @@ for name in telegram whatsapp discord slack; do
   fi
 done
 
+# Bring bridge configs that already exist in line with the chat-import settings.
+bash scripts/tune-bridge-config.sh
+
 docker compose config -q
 echo "Configuration is ready."
 

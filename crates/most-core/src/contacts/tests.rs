@@ -207,3 +207,75 @@ fn rename_follows_merges() {
     book.rename(&b, "Анна Каренина").unwrap();
     assert_eq!(book.get(&a).unwrap().display_name, "Анна Каренина");
 }
+
+fn imported(id: &str, name: &str, phone: Option<&str>) -> ImportedContact {
+    ImportedContact {
+        external_id: id.into(),
+        display_name: name.into(),
+        phone: phone.map(Into::into),
+        username: None,
+    }
+}
+
+#[test]
+fn import_adds_new_contacts_and_is_repeatable() {
+    let mut book = ContactBook::new();
+    let acc = AccountId::new("wa:1");
+    let list = [
+        imported("100", "Анна Иванова", Some("+7 912 345-67-89")),
+        imported("200", "Борис", None),
+    ];
+    let first = book.import(ServiceKind::WhatsApp, &acc, &list);
+    assert_eq!((first.added, first.updated), (2, 0));
+    let again = book.import(ServiceKind::WhatsApp, &acc, &list);
+    assert_eq!((again.added, again.updated), (0, 0));
+    assert_eq!(book.list().len(), 2);
+}
+
+#[test]
+fn import_fills_gaps_but_keeps_user_names() {
+    let mut book = ContactBook::new();
+    let acc = AccountId::new("tg:1");
+    // Seen from a message: only the raw id is known.
+    let seen = book.observe("555", ident_acc(&acc, "555"));
+    let named = book.observe("Мой друг", ident_acc(&acc, "777"));
+    let list = [
+        imported("555", "Пётр Сидоров", Some("79001112233")),
+        imported("777", "Петя", Some("79004445566")),
+    ];
+    let r = book.import(ServiceKind::Telegram, &acc, &list);
+    assert_eq!((r.added, r.updated), (0, 2));
+    assert_eq!(book.get(&seen).unwrap().display_name, "Пётр Сидоров");
+    assert_eq!(book.get(&named).unwrap().display_name, "Мой друг");
+    assert_eq!(
+        book.get(&named).unwrap().identities[0].handle.as_deref(),
+        Some("79004445566")
+    );
+}
+
+#[test]
+fn imported_phones_feed_merge_suggestions() {
+    let mut book = ContactBook::new();
+    let wa = AccountId::new("wa:1");
+    let tg = AccountId::new("tg:1");
+    book.import(
+        ServiceKind::WhatsApp,
+        &wa,
+        &[imported("1", "Аня", Some("+79123456789"))],
+    );
+    book.import(
+        ServiceKind::Telegram,
+        &tg,
+        &[imported("9", "Anna", Some("8 912 345 67 89"))],
+    );
+    assert_eq!(book.suggest_merges().len(), 1);
+}
+
+fn ident_acc(acc: &AccountId, external: &str) -> Identity {
+    Identity {
+        service: ServiceKind::Telegram,
+        account: acc.clone(),
+        external_id: external.into(),
+        handle: None,
+    }
+}

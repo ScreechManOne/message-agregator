@@ -11,5 +11,9 @@ namespaces:
       exclusive: true
     - regex: '^@@@NAME@@_.*:@@DOMAIN_RE@@$'
       exclusive: true
+    # Non-exclusive: lets the bridge act as the user's own account (double puppeting), so read
+    # state is shared with the messenger and imported history arrives already read.
+    - regex: '^@.*:@@DOMAIN_RE@@$'
+      exclusive: false
 de.sorunome.msc2409.push_ephemeral: true
 receive_ephemeral: true
