@@ -43,3 +43,16 @@ pub struct MergeSuggestion {
     /// Confidence from 0.0 to 1.0.
     pub confidence: f32,
 }
+
+/// A contact pulled from a messenger's own contact list (phone book, saved contacts).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct ImportedContact {
+    /// Identifier of the user inside the service.
+    pub external_id: String,
+    /// Name as saved in the service.
+    pub display_name: String,
+    /// Phone number as given by the service, if known.
+    pub phone: Option<String>,
+    /// Username or other handle, if known.
+    pub username: Option<String>,
+}

@@ -41,3 +41,23 @@ logging:
     writers:
         - type: stdout
           format: pretty-colored
+
+# Import of existing chats and their history. Messages are written in order with their original
+# timestamps. The queue below is for Beeper only and stays off.
+backfill:
+    enabled: true
+    max_initial_messages: 100
+    max_catchup_messages: 500
+    # Chats whose last message is older than this are marked read right away, so the import
+    # does not light up the unread counters.
+    unread_hours_threshold: 720
+    threads:
+        max_initial_messages: 50
+    queue:
+        enabled: false
+
+# Double puppeting through the appservice token: the bridge acts as the user's own Matrix
+# account to keep read state in sync and to mark imported history as read.
+double_puppet:
+    secrets:
+        "@@MATRIX_DOMAIN@@": "as_token:@@SLACK_AS_TOKEN@@"

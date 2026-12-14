@@ -30,6 +30,20 @@ bridge:
     provisioning:
         prefix: /_matrix/provision
         shared_secret: "@@DISCORD_PROVISIONING_SECRET@@"
+    # Chats that are created and backfilled on start. 0 disables the import.
+    startup_private_channel_create_limit: 50
+    backfill:
+        forward_limits:
+            initial:
+                dm: 100
+                channel: 50
+                thread: 50
+            missed:
+                dm: 100
+                channel: 50
+                thread: 50
+    login_shared_secret_map:
+        "@@MATRIX_DOMAIN@@": "as_token:@@DISCORD_AS_TOKEN@@"
     permissions:
         "*": relay
         "@@MATRIX_DOMAIN@@": user

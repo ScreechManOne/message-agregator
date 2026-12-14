@@ -1,0 +1,5 @@
+{"contacts":[
+{"id":"79123456789","name":"Анна Иванова","identifiers":["tel:+79123456789"],"mxid":"@whatsapp_79123456789:example.org"},
+{"id":"555","name":"","identifiers":["telegram:@petr_s","tel:+79001112233"],"mxid":"@telegram_555:example.org","dm_room_mxid":"!dm:example.org"},
+{"id":"","name":"no id","identifiers":[]}
+]}

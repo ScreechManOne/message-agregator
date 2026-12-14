@@ -107,6 +107,17 @@ for v in POSTGRES_PASSWORD REGISTRATION_TOKEN \
   [ -n "$(get_env "$v")" ] || set_env "$v" "$(random_secret)"
 done
 
+# Bridge image tags: an .env made by an older setup.sh holds the old default `:latest` (or no
+# line at all). Those move to the pinned versions of .env.example. A tag the operator chose
+# themselves is never touched, and secrets are not involved.
+for v in MAUTRIX_TELEGRAM_IMAGE MAUTRIX_WHATSAPP_IMAGE MAUTRIX_DISCORD_IMAGE MAUTRIX_SLACK_IMAGE; do
+  pinned="$(sed -n "s/^$v=//p" .env.example | head -n1)"
+  current="$(get_env "$v")"
+  case "$current" in
+    ""|*:latest) [ -z "$pinned" ] || [ "$current" = "$pinned" ] || set_env "$v" "$pinned" ;;
+  esac
+done
+
 # Key that encrypts messenger tokens in the Most API database (32 random bytes, base64).
 if [ -z "$(get_env MOST_API_SECRET_KEY)" ]; then
   if command -v openssl >/dev/null 2>&1; then
@@ -197,6 +208,9 @@ for name in telegram whatsapp discord slack; do
     fi
   fi
 done
+
+# Bring bridge configs that already exist in line with the chat-import settings.
+bash scripts/tune-bridge-config.sh
 
 docker compose config -q
 echo "Configuration is ready."

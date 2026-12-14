@@ -7,9 +7,9 @@
 | `caddy` | Обратный прокси, автоматический HTTPS. Единственный сервис, у которого есть порт наружу: **443**. |
 | `tuwunel` | Matrix-сервер (Rust). Хранит данные во встроенной RocksDB. Федерация выключена. |
 | `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
-| `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (bridgev2), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
 | `most-api` | Мост-API: аккаунты, подключение мессенджеров (через мосты), планы. Собирается из исходников (`crates/most-api/Dockerfile`), Caddy отдаёт его по `/api`. При регистрации создаёт Matrix-пользователя по токену регистрации. Ключ шифрования `MOST_API_SECRET_KEY` создаёт `setup.sh`, его нельзя терять. |
 | `connector-email` | Коннектор почты. Включается профилем `most`, когда появится его Dockerfile (пакет 3). |
+| `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (Telegram, WhatsApp, Slack на bridgev2, Discord на прежнем формате), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
 
 Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
 
@@ -34,6 +34,15 @@ cd message-agregator/deploy
 2. Создав нужные аккаунты, поставьте `ALLOW_REGISTRATION=false` в `.env` и выполните `docker compose up -d`.
 
 Домен нельзя менять после первого запуска (Tuwunel запоминает `server_name`).
+
+## Импорт чатов, истории и контактов
+
+После входа в мессенджер мост сам создаёт комнаты для существующих чатов и записывает в них последние сообщения (настройки `backfill` и `network` в шаблонах `config/bridges/`). Пока идёт импорт, мост сообщает состояние `BACKFILLING`, приложение показывает «Подгружаем чаты и историю».
+
+- Начальный объём: до 100 сообщений на чат (Discord: 100 в личных, 50 в каналах), Telegram создаёт до 50 чатов, WhatsApp до 100 и просит у телефона полную историю.
+- Чтобы старая переписка не засчитывалась как непрочитанная, мост действует от имени пользователя (double puppeting через токен appservice, непересекающееся пространство имён в `registration.yaml.tmpl`) и сразу отмечает старые чаты прочитанными.
+- Контакты приложение берёт у моста запросом `GET /_matrix/provision/v3/contacts` (WhatsApp и Telegram; Slack и Discord список контактов не отдают).
+- На уже работающем сервере: `bash scripts/tune-bridge-config.sh`, затем `docker compose restart tuwunel mautrix-telegram mautrix-whatsapp mautrix-discord mautrix-slack` (Tuwunel перечитывает регистрацию appservice только при перезапуске).
 
 ## Что где лежит
 
@@ -75,3 +84,16 @@ docker compose pull && docker compose up -d
 - В репозитории нет ни доменов, ни адресов серверов, ни секретов: всё генерируется на вашем сервере.
 - `docker compose` не публикует PostgreSQL и порты мостов.
 - Шифрование мостов выключено (Tuwunel и мосты без E2BE); включение обсуждается отдельно.
+
+## Версии мостов
+
+Образы закреплены на версиях, по исходникам которых сверены шаги входа и поля медиа (`crates/most-bridges`, `most-core::timeline`):
+
+| Мост | Версия | Что сверено |
+|---|---|---|
+| mautrix-telegram | v0.2611.0 | потоки входа `phone`, `qr`, `bot`, `manual`; флаги `fi.mau.telegram.round_message`, `fi.mau.telegram.gif`, `fi.mau.gif` |
+| mautrix-whatsapp | v0.2611.0 | потоки `qr`, `phone` |
+| mautrix-slack | v0.2611.0 | потоки `email`, `token`, `app` |
+| mautrix-discord | v0.7.7 | старый provisioning `/_matrix/provision/v1`: `login/qr` (WebSocket), `login/token`, `ping`, `logout` |
+
+Чтобы обновить мост: поменяйте тег в `.env`, прочитайте `login.go` (или `provisioning.go` у Discord) нового тега, обновите таблицу в тесте `flow_ids_exist_in_the_pinned_bridges` и только потом `docker compose pull`.

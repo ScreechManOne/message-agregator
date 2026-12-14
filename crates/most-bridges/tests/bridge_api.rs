@@ -148,7 +148,7 @@ fn every_bridge_state_maps_to_a_standard_state() {
         [
             Connected,
             Connecting,
-            Connecting,
+            Backfilling,
             TransientDisconnect,
             BadCredentials,
             BadCredentials,
@@ -337,6 +337,30 @@ async fn spawn_bridge() -> (String, Shared) {
             ),
         )
         .route(
+            "/_matrix/provision/v3/contacts",
+            get(
+                |State(s): State<Shared>,
+                 h: HeaderMap,
+                 Query(q): Query<HashMap<String, String>>| async move {
+                    if !authorized(&h, &q) {
+                        return StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    s.lock()
+                        .unwrap()
+                        .requests
+                        .push(format!("contacts {}", q.get("login_id").cloned().unwrap_or_default()));
+                    if q.get("login_id").map(String::as_str) == Some("nolist") {
+                        return (
+                            StatusCode::NOT_FOUND,
+                            r#"{"errcode":"M_UNRECOGNIZED","error":"This bridge does not support listing contacts"}"#,
+                        )
+                            .into_response();
+                    }
+                    json(fixture("contacts"))
+                },
+            ),
+        )
+        .route(
             "/_matrix/provision/v3/whoami",
             get(
                 |h: HeaderMap, Query(q): Query<HashMap<String, String>>| async move {
@@ -479,6 +503,59 @@ async fn check_flows_reports_missing_ones() {
     let c = BridgeConnector::new(config(ServiceKind::Telegram, &base)).unwrap();
     // The fixture bridge offers qr and phone, Most expects the same.
     assert!(c.check_flows().await.unwrap().is_empty());
-    let d = BridgeConnector::new(config(ServiceKind::Discord, &base)).unwrap();
-    assert_eq!(d.check_flows().await.unwrap().len(), 2);
+    // Slack offers `token` and `email` in Most, the fixture bridge only lists two other flows.
+    let s = BridgeConnector::new(config(ServiceKind::Slack, &base)).unwrap();
+    assert_eq!(s.check_flows().await.unwrap().len(), 2);
+}
+
+/// Flow ids of the pinned bridge versions, read from their sources (login.go and friends).
+/// If a bridge update changes them, this table and `networks::login_flows` change together.
+#[test]
+fn flow_ids_exist_in_the_pinned_bridges() {
+    let pinned: [(ServiceKind, &[&str]); 3] = [
+        (
+            ServiceKind::Telegram,
+            &["phone", "qr", "bot", "manual"], // mautrix-telegram v0.2611.0
+        ),
+        (ServiceKind::WhatsApp, &["qr", "phone"]), // mautrix-whatsapp v0.2611.0
+        (ServiceKind::Slack, &["email", "token", "app"]), // mautrix-slack v0.2611.0
+    ];
+    for (service, ids) in pinned {
+        for flow in networks::login_flows(service).unwrap() {
+            assert!(
+                ids.contains(&flow.id.0.as_str()),
+                "{service:?} {}",
+                flow.id.0
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn contacts_are_imported_with_phones_and_usernames() {
+    let (base, seen) = spawn_bridge().await;
+    let c = BridgeConnector::new(config(ServiceKind::WhatsApp, &base)).unwrap();
+    let list = c
+        .contacts(&AccountId::new("whatsapp:1234"))
+        .await
+        .unwrap()
+        .expect("whatsapp lists contacts");
+    // The entry without an id is dropped.
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].display_name, "Анна Иванова");
+    assert_eq!(list[0].phone.as_deref(), Some("+79123456789"));
+    // No name: falls back to the phone, the @ of the username is dropped.
+    assert_eq!(list[1].display_name, "+79001112233");
+    assert_eq!(list[1].username.as_deref(), Some("petr_s"));
+    assert_eq!(seen.lock().unwrap().requests[0], "contacts 1234");
+}
+
+#[tokio::test]
+async fn network_without_contact_list_is_not_an_error() {
+    let (base, _) = spawn_bridge().await;
+    let c = BridgeConnector::new(config(ServiceKind::Slack, &base)).unwrap();
+    let got = c.contacts(&AccountId::new("slack:nolist")).await.unwrap();
+    assert_eq!(got, None);
+    let wrong = c.contacts(&AccountId::new("telegram:1")).await;
+    assert!(matches!(wrong, Err(ConnectorError::UnknownAccount { .. })));
 }

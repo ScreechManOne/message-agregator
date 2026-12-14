@@ -13,6 +13,8 @@ pub enum ConnectionState {
     Connected,
     /// Logging in or reconnecting.
     Connecting,
+    /// Logged in; the service is importing existing chats and their history.
+    Backfilling,
     /// Temporary loss of connection; the connector retries on its own.
     TransientDisconnect,
     /// Credentials were rejected; the user must log in again.
