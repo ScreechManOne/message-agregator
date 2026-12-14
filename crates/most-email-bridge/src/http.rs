@@ -322,6 +322,7 @@ fn state_name(s: most_connector::ConnectionState) -> &'static str {
     match s {
         Connected => "CONNECTED",
         Connecting => "CONNECTING",
+        Backfilling => "BACKFILLING",
         TransientDisconnect => "TRANSIENT_DISCONNECT",
         BadCredentials => "BAD_CREDENTIALS",
         UnknownError => "UNKNOWN_ERROR",
