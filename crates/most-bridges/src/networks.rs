@@ -1,18 +1,21 @@
 //! Per-network data: login flows, capabilities and warning keys.
 //!
-//! Login flow ids follow the bridgev2 flow names of each bridge. They are checked against a
-//! live bridge by [`crate::BridgeConnector::check_flows`] during manual verification.
+//! Login flow ids follow the bridgev2 flow names of each bridge. They were checked against the
+//! sources of the pinned bridge versions (see `deploy/README.md`) and can be checked against a
+//! live bridge by [`crate::BridgeConnector::check_flows`].
 
 use most_connector::{Capabilities, FlowId, LoginFlow};
 use most_types::ServiceKind;
 
 /// Discord login modes (concept 3.1): a bot is allowed by Discord's terms, a personal
-/// account is not.
+/// account is not. These ids are Most's own: mautrix-discord has no flow list.
 pub mod discord {
-    /// Flow id of the bot mode.
+    /// Flow id of the bot token mode.
     pub const BOT: &str = "bot";
-    /// Flow id of the personal account mode. Violates Discord's terms of service.
+    /// Flow id of the personal account token mode. Violates Discord's terms of service.
     pub const USER: &str = "user";
+    /// Flow id of the QR code login of a personal account. Violates Discord's terms too.
+    pub const QR: &str = "qr";
 }
 
 /// Localization keys of warnings. The interface resolves them to text in ru and en.
@@ -58,18 +61,30 @@ pub fn login_flows(service: ServiceKind) -> Option<Vec<LoginFlow>> {
             flow("phone", "Номер и код", "Привязка по коду без камеры"),
         ],
         ServiceKind::Discord => vec![
-            flow(discord::BOT, "Бот", "Токен бота, видны только его серверы"),
+            flow(
+                discord::QR,
+                "QR-код",
+                "Вход личным аккаунтом через приложение Discord, нарушает правила Discord",
+            ),
             flow(
                 discord::USER,
-                "Личный аккаунт",
-                "Вход личным аккаунтом, нарушает правила Discord",
+                "Токен личного аккаунта",
+                "Вход личным аккаунтом по токену, нарушает правила Discord",
+            ),
+            flow(discord::BOT, "Бот", "Токен бота, видны только его серверы"),
+        ],
+        ServiceKind::Slack => vec![
+            flow(
+                "token",
+                "Вход через браузер",
+                "Вход в рабочее пространство в окне Slack",
+            ),
+            flow(
+                "email",
+                "Вход по e-mail",
+                "Ссылка или код на почту, без браузера",
             ),
         ],
-        ServiceKind::Slack => vec![flow(
-            "token",
-            "Вход в Slack",
-            "Вход в рабочее пространство через браузер",
-        )],
         _ => return None,
     })
 }
@@ -139,7 +154,7 @@ pub fn flow_warnings(service: ServiceKind, flow: &str) -> Vec<&'static str> {
             warning::WHATSAPP_UNOFFICIAL,
             warning::WHATSAPP_LINKED_DEVICE,
         ],
-        (ServiceKind::Discord, discord::USER) => vec![warning::DISCORD_USER_TOS],
+        (ServiceKind::Discord, discord::USER | discord::QR) => vec![warning::DISCORD_USER_TOS],
         (ServiceKind::Discord, discord::BOT) => vec![warning::DISCORD_BOT_SCOPE],
         (ServiceKind::Telegram, _) => vec![warning::TELEGRAM_SESSION],
         (ServiceKind::Slack, _) => vec![warning::SLACK_USER_TOKEN],
@@ -153,7 +168,10 @@ pub fn flow_warnings(service: ServiceKind, flow: &str) -> Vec<&'static str> {
 
 /// Whether using this flow violates the terms of service of the network.
 pub fn flow_violates_tos(service: ServiceKind, flow: &str) -> bool {
-    matches!((service, flow), (ServiceKind::Discord, discord::USER))
+    matches!(
+        (service, flow),
+        (ServiceKind::Discord, discord::USER | discord::QR)
+    )
 }
 
 /// Short stable name of a service used in account ids and logs.
