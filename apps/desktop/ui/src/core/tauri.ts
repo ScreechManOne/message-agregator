@@ -14,7 +14,15 @@ export function createTauriCore(): CoreClient {
       css: (id) => commands.themeCss(id),
       linkLocal: (path) => commands.linkLocalTheme(path),
     },
+    defaultServerUrl: () => commands.defaultServerUrl(),
+    currentSession: () => commands.currentSession(),
     loginServer: (login) => commands.loginServer(login),
+    registerServer: (login) => commands.registerServer(login),
+    logoutServer: async () => {
+      await commands.logoutServer();
+    },
+    listServices: () => commands.listServices(),
+    updateConversation: (conversation, action) => commands.updateConversation(conversation, action),
     listConversations: (filter) => commands.listConversations(filter),
     getTimeline: (conversation, before, limit) => commands.getTimeline(conversation, before, limit),
     sendMessage: (conversation, message) => commands.sendMessage(conversation, message),

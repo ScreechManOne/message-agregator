@@ -2,7 +2,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use most_analytics::pg::PgEventSink;
+use most_api::bridge_hub::BridgeHub;
 use most_api::crypto::TokenCipher;
+use most_api::matrix::MatrixAdmin;
 use most_api::{AppState, Connectors, migrate, router};
 use most_connector::{MockConnector, ServiceKind};
 use sqlx::postgres::PgPoolOptions;
@@ -59,12 +61,32 @@ async fn main() -> std::io::Result<()> {
         }
     }
 
-    let state = AppState::new(
+    let mut state = AppState::new(
         db.clone(),
         Arc::new(PgEventSink::spawn(db)),
         connectors,
         cipher,
     );
+
+    // Matrix users of new accounts. Without these three the API still runs, but accounts
+    // are not usable for chatting.
+    let matrix_vars = (
+        std::env::var("MATRIX_HOMESERVER"),
+        std::env::var("MATRIX_DOMAIN"),
+        std::env::var("MATRIX_REGISTRATION_TOKEN"),
+    );
+    if let (Ok(homeserver), Ok(domain), Ok(token)) = matrix_vars
+        && !domain.is_empty()
+        && !token.is_empty()
+    {
+        // Bridges act for one Matrix user each, so they need the Matrix domain.
+        let hub = BridgeHub::from_env(domain.clone());
+        state = state.with_matrix(MatrixAdmin::new(homeserver, domain, token));
+        tracing::info!(services = ?most_api::matrix::UserConnectors::services(&hub), "bridges configured");
+        state = state.with_user_connectors(Arc::new(hub));
+    } else {
+        tracing::warn!("MATRIX_HOMESERVER, MATRIX_DOMAIN or MATRIX_REGISTRATION_TOKEN is not set");
+    }
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("most-api listening on http://{addr}");

@@ -4198,8 +4198,10 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.3.4",
  "most-analytics",
+ "most-bridges",
  "most-connector",
  "most-types",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4244,6 +4246,7 @@ name = "most-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
  "image",
  "matrix-sdk",
@@ -4253,6 +4256,7 @@ dependencies = [
  "most-analytics",
  "most-connector",
  "most-types",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "specta",

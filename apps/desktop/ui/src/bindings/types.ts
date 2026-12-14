@@ -164,6 +164,31 @@ export type Conversation = {
 	folders: FolderId[],
 };
 
+/**  What the user does with a conversation in the list. */
+export type ConversationAction = 
+/**  Pins or unpins the conversation. */
+{ type: "pin"; 
+/**  New state. */
+pinned: boolean } | 
+/**
+ *  Moves the conversation to the archive or back. Archived conversations carry the
+ *  `archived` folder id.
+ */
+{ type: "archive"; 
+/**  New state. */
+archived: boolean } | 
+/**
+ *  Hides the conversation until the time (`None` ends the snooze). Snoozed conversations
+ *  carry the `snoozed` folder id until the time comes.
+ */
+{ type: "snooze"; 
+/**  When the conversation comes back. */
+until?: TimestampMs | null } | 
+/**  Accepts a request: joins the conversation. */
+{ type: "accept" } | 
+/**  Declines a request: leaves the conversation, it disappears from the list. */
+{ type: "decline" };
+
 /**  Filter for `list_conversations`. Empty fields mean "no restriction". */
 export type ConversationFilter = {
 	/**  Only conversations in this folder. */
@@ -802,6 +827,18 @@ export type ServiceKind =
 "shared_inbox" | 
 /**  MAX for business (reserved). */
 "max_business";
+
+/**  A messenger the server can connect, with the ways to log in to it. */
+export type ServiceOffer = {
+	/**  The service. */
+	service: ServiceKind,
+	/**  Whether the user's plan includes it. */
+	allowed: boolean,
+	/**  What the service supports. */
+	capabilities: Capabilities,
+	/**  Login flows in display order. */
+	login_flows: LoginFlow[],
+};
 
 /**  The logged-in Most user. */
 export type SessionInfo = {

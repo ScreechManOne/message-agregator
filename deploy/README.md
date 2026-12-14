@@ -8,7 +8,8 @@
 | `tuwunel` | Matrix-сервер (Rust). Хранит данные во встроенной RocksDB. Федерация выключена. |
 | `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
 | `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (bridgev2), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
-| `most-api`, `connector-email` | Мост-API и коннектор почты. Включаются профилем `most`, когда появятся их Dockerfile (пакеты 2 и 3). |
+| `most-api` | Мост-API: аккаунты, подключение мессенджеров (через мосты), планы. Собирается из исходников (`crates/most-api/Dockerfile`), Caddy отдаёт его по `/api`. При регистрации создаёт Matrix-пользователя по токену регистрации. Ключ шифрования `MOST_API_SECRET_KEY` создаёт `setup.sh`, его нельзя терять. |
+| `connector-email` | Коннектор почты. Включается профилем `most`, когда появится его Dockerfile (пакет 3). |
 
 Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
 

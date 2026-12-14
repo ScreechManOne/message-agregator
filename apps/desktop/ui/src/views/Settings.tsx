@@ -64,6 +64,14 @@ export function Settings() {
         </For>
       </ul>
       <button type="button" class="btn primary" onClick={() => s.setWizardOpen(true)}><Plus size={16} /> {t("nav.addAccount")}</button>
+      <Show when={s.session()}>
+        {(info) => (
+          <p class="muted small">
+            {info().display_name} · {info().server_url}{" "}
+            <button type="button" class="link-btn" onClick={() => void s.logout()}>{t("settings.logout")}</button>
+          </p>
+        )}
+      </Show>
       <h3>{t("settings.shortcuts")}</h3>
       <Show when={true}>
         <dl class="shortcuts">

@@ -8,6 +8,9 @@
 	handle @matrix {
 		reverse_proxy tuwunel:6167
 	}
+	handle_path /api/* {
+		reverse_proxy most-api:8080
+	}
 	handle {
 		respond "Most server" 200
 	}

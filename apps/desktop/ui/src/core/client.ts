@@ -5,6 +5,7 @@ import type {
   ConnectedAccount,
   Contact,
   Conversation,
+  ConversationAction,
   ConversationFilter,
   ConversationId,
   CoreEvent,
@@ -25,6 +26,7 @@ import type {
   SearchQuery,
   ServerLogin,
   ServiceKind,
+  ServiceOffer,
   SessionInfo,
   TimelinePage,
 } from "../bindings/types";
@@ -49,7 +51,18 @@ export interface ThemeClient {
 
 export interface CoreClient {
   themes: ThemeClient;
+  /** Server address the login screen offers first (empty when the build has none). */
+  defaultServerUrl(): Promise<string>;
+  /** The saved session, `null` when the login screen has to be shown. */
+  currentSession(): Promise<SessionInfo | null>;
   loginServer(login: ServerLogin): Promise<SessionInfo>;
+  /** Creates an account on the server and logs in. */
+  registerServer(login: ServerLogin): Promise<SessionInfo>;
+  logoutServer(): Promise<void>;
+  /** Messengers of the server with their login flows. */
+  listServices(): Promise<ServiceOffer[]>;
+  /** Pins, archives or snoozes a chat, accepts or declines a request. `null` when it is gone. */
+  updateConversation(conversation: ConversationId, action: ConversationAction): Promise<Conversation | null>;
   listConversations(filter: ConversationFilter): Promise<Conversation[]>;
   getTimeline(
     conversation: ConversationId,

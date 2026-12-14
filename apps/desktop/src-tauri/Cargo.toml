@@ -14,6 +14,10 @@ name = "agregator_desktop"
 [build-dependencies]
 tauri-build.workspace = true
 
+[features]
+# Run on the fake data of `StubCore` instead of the Most server (screenshots, UI work).
+stub-core = []
+
 [dependencies]
 connector-email.workspace = true
 connector-max.workspace = true

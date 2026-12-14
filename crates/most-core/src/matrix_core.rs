@@ -1,9 +1,8 @@
 //! [`MatrixCore`]: the real implementation of [`CoreApi`] on top of matrix-rust-sdk.
 //!
 //! It owns login, sync, the conversation list, history, sending, reactions and read markers.
-//! Everything else in the contract (search, contacts, folders, export, account connection)
-//! belongs to other packages and is forwarded to a delegate [`CoreApi`], which is
-//! [`StubCore`] until those packages are wired in.
+//! Search, contacts, folders and export run on [`LocalServices`], which learn from the same
+//! messages. Messenger connections go to the Most API of the server ([`ApiClient`]).
 
 use std::sync::Arc;
 
@@ -17,18 +16,22 @@ use matrix_sdk::{Client, RoomState};
 use most_connector::{FlowId, LoginId, LoginInput, LoginSession, LoginStep};
 use most_types::{
     AccountId, ConnectedAccount, Contact, ContactId, Conversation, ConversationFilter,
-    ConversationId, ExportFormat, ExportResult, Folder, FolderRule, MediaId, MergeSuggestion,
-    Message, MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind, TimelinePage, UserId,
+    ConversationId, ExportFormat, ExportResult, Folder, FolderId, FolderRule, MediaId,
+    MergeSuggestion, Message, MessageId, OutgoingMessage, SearchHit, SearchQuery, ServiceKind,
+    TimelinePage, TimestampMs, UserId,
 };
 use tokio::sync::{RwLock, broadcast};
+use tokio::task::JoinHandle;
 
 use crate::api::{
-    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, MediaFile,
-    MediaVariant, ServerLogin, SessionInfo, StubCore,
+    ConversationAction, CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver,
+    MediaFile, MediaVariant, SNOOZED_FOLDER, ServerLogin, ServiceOffer, SessionInfo,
 };
+use crate::client::api::ApiClient;
 use crate::client::rooms::conversation_of;
 use crate::client::{self, CoreConfig};
 use crate::media::MediaCache;
+use crate::services::LocalServices;
 use crate::store::BridgeCache;
 use crate::sync::{SyncDriver, unread_total};
 use crate::timeline::Timelines;
@@ -40,6 +43,8 @@ struct Session {
     client: Client,
     info: SessionInfo,
     driver: SyncDriver,
+    api: Arc<ApiClient>,
+    indexer: JoinHandle<()>,
 }
 
 /// The core of the app, backed by a Matrix account on the Most server.
@@ -50,7 +55,9 @@ pub struct MatrixCore {
     timelines: Timelines,
     bridges: Arc<BridgeCache>,
     media: MediaCache,
-    delegate: Arc<dyn CoreApi>,
+    services: Arc<LocalServices>,
+    /// Set once the saved session was looked for, so the first `current_session` restores it.
+    restored: tokio::sync::Mutex<bool>,
 }
 
 impl std::fmt::Debug for MatrixCore {
@@ -60,18 +67,12 @@ impl std::fmt::Debug for MatrixCore {
 }
 
 impl MatrixCore {
-    /// Creates a core that answers search, contacts, folders, export and account connection
-    /// with the fake data of [`StubCore`] until the real parts are plugged in with
-    /// [`Self::with_delegate`].
+    /// Creates a core that keeps its data in `config.data_dir`.
     pub fn new(config: CoreConfig) -> Self {
-        Self::with_delegate(config, Arc::new(StubCore::new()))
-    }
-
-    /// Creates a core that forwards everything it does not own to `delegate`.
-    pub fn with_delegate(config: CoreConfig, delegate: Arc<dyn CoreApi>) -> Self {
         let (events, _) = broadcast::channel(EVENT_CAPACITY);
         let bridges = Arc::new(BridgeCache::open(config.data_dir.join("bridges.json")));
         let media = MediaCache::new(config.data_dir.join("media"), config.media_cache_bytes);
+        let services = Arc::new(LocalServices::open(config.data_dir.join("local")));
         Self {
             config,
             media,
@@ -79,7 +80,8 @@ impl MatrixCore {
             events,
             timelines: Timelines::default(),
             bridges,
-            delegate,
+            services,
+            restored: tokio::sync::Mutex::new(false),
         }
     }
 
@@ -89,7 +91,8 @@ impl MatrixCore {
             return Ok(None);
         };
         let info = session_info(&client, &saved.server_url, saved.display_name)?;
-        self.start(client, info.clone()).await?;
+        let api = Arc::new(ApiClient::new(&saved.server_url, saved.api_token)?);
+        self.start(client, info.clone(), api).await?;
         Ok(Some(info))
     }
 
@@ -99,26 +102,108 @@ impl MatrixCore {
             return Ok(());
         };
         session.driver.stop().await;
+        session.indexer.abort();
+        session.api.logout().await;
         self.timelines.clear().await;
         self.bridges.clear();
+        self.services.clear();
         client::forget_session(&self.config.data_dir);
         // The server may be unreachable; the local session is gone either way.
         let _ = session.client.logout().await;
         Ok(())
     }
 
-    async fn start(&self, client: Client, info: SessionInfo) -> CoreResult<()> {
+    async fn start(
+        &self,
+        client: Client,
+        info: SessionInfo,
+        api: Arc<ApiClient>,
+    ) -> CoreResult<()> {
         let driver =
             SyncDriver::start(client.clone(), self.events.clone(), self.bridges.clone()).await?;
+        let indexer = self.spawn_indexer(client.clone());
         let previous = self.session.write().await.replace(Session {
             client,
             info,
             driver,
+            api,
+            indexer,
         });
         if let Some(previous) = previous {
             previous.driver.stop().await;
+            previous.indexer.abort();
         }
         Ok(())
+    }
+
+    /// Feeds new messages to the search index and the contact book.
+    fn spawn_indexer(&self, client: Client) -> JoinHandle<()> {
+        let mut events = self.events.subscribe();
+        let services = self.services.clone();
+        let bridges = self.bridges.clone();
+        tokio::spawn(async move {
+            loop {
+                match events.recv().await {
+                    Ok(CoreEvent::MessageReceived { message }) => {
+                        let room = RoomId::parse(message.conversation.as_str())
+                            .ok()
+                            .and_then(|id| client.get_room(&id));
+                        if let Some(room) = room {
+                            let conversation = conversation_of(&room, &bridges).await;
+                            services.observe(&conversation, &[message]);
+                        }
+                    }
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        })
+    }
+
+    /// Logs in to the Most API next to the Matrix login. An account that exists only on the
+    /// Matrix side (made before the API) is adopted: the API checks the password with Matrix.
+    /// A server without the API still works for chatting.
+    async fn connect_api(&self, login: &ServerLogin) -> Arc<ApiClient> {
+        let device = self.config.device_name.as_str();
+        let api = match ApiClient::new(&login.server_url, None) {
+            Ok(api) => api,
+            Err(error) => {
+                tracing::warn!(%error, "cannot build the API client");
+                return Arc::new(ApiClient::new("http://invalid.invalid", None).expect("client"));
+            }
+        };
+        let first = api.login(&login.email, &login.password, device).await;
+        if matches!(&first, Err(e) if e.code == CoreErrorCode::NotLoggedIn) {
+            if let Err(error) = api.register(&login.email, &login.password, device).await {
+                tracing::warn!(%error, "the Most API refused to adopt the account");
+            }
+        } else if let Err(error) = first {
+            tracing::warn!(%error, "the Most API is not reachable");
+        }
+        client::store_api_token(&self.config.data_dir, api.token());
+        Arc::new(api)
+    }
+
+    async fn api(&self) -> CoreResult<Arc<ApiClient>> {
+        match self.session.read().await.as_ref() {
+            Some(s) => Ok(s.api.clone()),
+            None => Err(CoreError::new(
+                CoreErrorCode::NotLoggedIn,
+                "Not logged in to the Most server",
+            )),
+        }
+    }
+
+    /// Adds folders to conversations: smart folders, archive and snooze.
+    fn decorate(&self, conversations: &mut [Conversation]) {
+        let own: Vec<_> = conversations.iter().map(|c| c.folders.clone()).collect();
+        self.services.classify(conversations);
+        for (conversation, mut kept) in conversations.iter_mut().zip(own) {
+            conversation.folders.append(&mut kept);
+            if self.services.is_snoozed(&conversation.id) {
+                conversation.folders.push(FolderId::new(SNOOZED_FOLDER));
+            }
+        }
     }
 
     async fn client(&self) -> CoreResult<(Client, SessionInfo)> {
@@ -195,8 +280,68 @@ impl CoreApi for MatrixCore {
         self.logout().await?;
         let (client, saved) = client::login(&self.config, &login).await?;
         let info = session_info(&client, &saved.server_url, saved.display_name)?;
-        self.start(client, info.clone()).await?;
+        let api = self.connect_api(&login).await;
+        self.start(client, info.clone(), api).await?;
         Ok(info)
+    }
+
+    async fn current_session(&self) -> CoreResult<Option<SessionInfo>> {
+        let mut restored = self.restored.lock().await;
+        if !*restored {
+            *restored = true;
+            if let Err(error) = self.restore_session().await {
+                tracing::warn!(%error, "cannot restore the saved session");
+            }
+        }
+        Ok(self.session.read().await.as_ref().map(|s| s.info.clone()))
+    }
+
+    async fn logout_server(&self) -> CoreResult<()> {
+        self.logout().await
+    }
+
+    async fn register_server(&self, login: ServerLogin) -> CoreResult<SessionInfo> {
+        let api = ApiClient::new(&login.server_url, None)?;
+        api.register(&login.email, &login.password, &self.config.device_name)
+            .await?;
+        self.login_server(login).await
+    }
+
+    async fn list_services(&self) -> CoreResult<Vec<ServiceOffer>> {
+        self.api().await?.services().await
+    }
+
+    async fn update_conversation(
+        &self,
+        conversation: ConversationId,
+        action: ConversationAction,
+    ) -> CoreResult<Option<Conversation>> {
+        let (_, room, _) = self.room(&conversation).await?;
+        let net = |e: matrix_sdk::Error| CoreError::new(CoreErrorCode::Network, e.to_string());
+        match action {
+            ConversationAction::Pin { pinned } => {
+                room.set_is_favourite(pinned, None).await.map_err(net)?;
+            }
+            ConversationAction::Archive { archived } => {
+                room.set_is_low_priority(archived, None)
+                    .await
+                    .map_err(net)?;
+            }
+            ConversationAction::Snooze { until } => self.services.snooze(&conversation, until),
+            ConversationAction::Accept => room.join().await.map_err(net)?,
+            ConversationAction::Decline => {
+                room.leave().await.map_err(net)?;
+                let _ = room.forget().await;
+                return Ok(None);
+            }
+        }
+        let mut updated = [conversation_of(&room, &self.bridges).await];
+        self.decorate(&mut updated);
+        let [updated] = updated;
+        let _ = self.events.send(CoreEvent::ConversationUpdated {
+            conversation: updated.clone(),
+        });
+        Ok(Some(updated))
     }
 
     async fn list_conversations(
@@ -211,15 +356,16 @@ impl CoreApi for MatrixCore {
                 matches!(room.state(), RoomState::Joined | RoomState::Invited) && !room.is_space()
             })
             .collect();
-        let mut conversations: Vec<_> = join_all(
+        let mut conversations: Vec<Conversation> = join_all(
             rooms
                 .iter()
                 .map(|room| conversation_of(room, &self.bridges)),
         )
         .await
         .into_iter()
-        .filter(|c| matches_filter(c, &filter))
         .collect();
+        self.decorate(&mut conversations);
+        conversations.retain(|c| matches_filter(c, &filter));
         sort_conversations(&mut conversations);
         let offset = filter.offset.unwrap_or(0) as usize;
         let limit = filter.limit.map_or(usize::MAX, |l| l as usize);
@@ -234,9 +380,13 @@ impl CoreApi for MatrixCore {
     ) -> CoreResult<TimelinePage> {
         let (client, room, _) = self.room(&conversation).await?;
         let own = own_user_id(&client)?;
-        self.timelines
+        let page = self
+            .timelines
             .page(&room, &own, before.as_ref(), limit)
-            .await
+            .await?;
+        let conversation = conversation_of(&room, &self.bridges).await;
+        self.services.observe(&conversation, &page.messages);
+        Ok(page)
     }
 
     async fn send_message(
@@ -288,23 +438,29 @@ impl CoreApi for MatrixCore {
     }
 
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>> {
-        self.delegate.search(query).await
+        self.services.search(&query)
     }
 
     async fn list_accounts(&self) -> CoreResult<Vec<ConnectedAccount>> {
-        self.delegate.list_accounts().await
+        match self.api().await?.connections().await {
+            Err(error) if error.code != CoreErrorCode::NotLoggedIn => {
+                tracing::warn!(%error, "cannot list connected accounts");
+                Ok(Vec::new())
+            }
+            other => other,
+        }
     }
 
     async fn start_connect(&self, service: ServiceKind, flow: FlowId) -> CoreResult<LoginSession> {
-        self.delegate.start_connect(service, flow).await
+        self.api().await?.start_login(service, &flow).await
     }
 
     async fn submit_login_step(&self, login: LoginId, input: LoginInput) -> CoreResult<LoginStep> {
-        self.delegate.submit_login_step(login, input).await
+        self.api().await?.submit_step(&login, &input).await
     }
 
     async fn disconnect_account(&self, account: AccountId) -> CoreResult<()> {
-        self.delegate.disconnect_account(account).await
+        self.api().await?.disconnect(&account).await
     }
 
     async fn get_media(
@@ -318,23 +474,28 @@ impl CoreApi for MatrixCore {
     }
 
     async fn list_contacts(&self) -> CoreResult<Vec<Contact>> {
-        self.delegate.list_contacts().await
+        self.services.contacts()
     }
 
     async fn suggest_merges(&self) -> CoreResult<Vec<MergeSuggestion>> {
-        self.delegate.suggest_merges().await
+        self.services.suggest_merges()
     }
 
     async fn merge_contacts(&self, first: ContactId, second: ContactId) -> CoreResult<Contact> {
-        self.delegate.merge_contacts(first, second).await
+        self.services.merge_contacts(&first, &second)
     }
 
     async fn list_folders(&self) -> CoreResult<Vec<Folder>> {
-        self.delegate.list_folders().await
+        let conversations = match self.list_conversations(ConversationFilter::default()).await {
+            Ok(list) => list,
+            Err(e) if e.code == CoreErrorCode::NotLoggedIn => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        self.services.folders(&conversations)
     }
 
     async fn save_folder_rule(&self, rule: FolderRule) -> CoreResult<Folder> {
-        self.delegate.save_folder_rule(rule).await
+        self.services.save_folder_rule(rule)
     }
 
     async fn export_chat(
@@ -343,7 +504,40 @@ impl CoreApi for MatrixCore {
         format: ExportFormat,
         path: String,
     ) -> CoreResult<ExportResult> {
-        self.delegate.export_chat(conversation, format, path).await
+        let title = self
+            .list_conversations(ConversationFilter::default())
+            .await?
+            .into_iter()
+            .find(|c| c.id == conversation)
+            .ok_or_else(|| CoreError::not_found(format!("conversation {conversation}")))?;
+        // Oldest pages are read until the start of the history.
+        let mut messages: Vec<Message> = Vec::new();
+        let mut before: Option<MessageId> = None;
+        loop {
+            let page = self
+                .get_timeline(conversation.clone(), before.clone(), 200)
+                .await?;
+            let first = page.messages.first().map(|m| m.id.clone());
+            messages.splice(0..0, page.messages);
+            match (page.has_more, first) {
+                (true, Some(id)) => before = Some(id),
+                _ => break,
+            }
+        }
+        let dir = std::path::Path::new(&path)
+            .parent()
+            .filter(|p| p.is_absolute() && p.is_dir())
+            .map_or_else(
+                || self.config.export_dir.clone(),
+                std::path::Path::to_path_buf,
+            );
+        let meta = crate::export::ExportMeta {
+            title: title.title,
+            service: title.service,
+            exported_at: TimestampMs::now(),
+        };
+        crate::export::export_to_dir(&dir, &meta, &messages, format)
+            .map_err(|e| CoreError::new(CoreErrorCode::Internal, e.to_string()))
     }
 
     fn subscribe(&self) -> EventReceiver {

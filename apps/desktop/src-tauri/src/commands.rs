@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use most_connector::{FlowId, LoginId, LoginInput, LoginSession, LoginStep};
 use most_core::api::{
-    CoreApi, CoreError, CoreErrorCode, CoreResult, MediaFile, MediaVariant, ServerLogin,
-    SessionInfo,
+    ConversationAction, CoreApi, CoreError, CoreErrorCode, CoreResult, MediaFile, MediaVariant,
+    ServerLogin, ServiceOffer, SessionInfo,
 };
 use most_core::{AppInfo, Core};
 use most_types::{
@@ -22,7 +22,7 @@ use tauri_plugin_autostart::ManagerExt as _;
 use crate::settings::{SettingsStore, ShellSettings};
 use crate::{updater, windows};
 
-/// The core the shell talks to. Swap `StubCore` for the real core in `lib.rs`.
+/// The core the shell talks to: `MatrixCore`, or `StubCore` in stub mode (see `lib.rs`).
 #[derive(Clone)]
 pub struct AppCore(pub Arc<dyn CoreApi>);
 
@@ -49,6 +49,45 @@ pub fn app_info(core: State<'_, Core>) -> AppInfo {
 #[tauri::command]
 pub async fn login_server(core: Core_<'_>, login: ServerLogin) -> CoreResult<SessionInfo> {
     core.0.login_server(login).await
+}
+
+/// Server address the login screen offers first: `MOST_SERVER_URL` from the environment at
+/// run time, else the one the build was made with. Empty when neither is set.
+#[tauri::command]
+pub fn default_server_url() -> String {
+    std::env::var("MOST_SERVER_URL")
+        .ok()
+        .or_else(|| option_env!("MOST_SERVER_URL").map(str::to_owned))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn register_server(core: Core_<'_>, login: ServerLogin) -> CoreResult<SessionInfo> {
+    core.0.register_server(login).await
+}
+
+#[tauri::command]
+pub async fn current_session(core: Core_<'_>) -> CoreResult<Option<SessionInfo>> {
+    core.0.current_session().await
+}
+
+#[tauri::command]
+pub async fn logout_server(core: Core_<'_>) -> CoreResult<()> {
+    core.0.logout_server().await
+}
+
+#[tauri::command]
+pub async fn list_services(core: Core_<'_>) -> CoreResult<Vec<ServiceOffer>> {
+    core.0.list_services().await
+}
+
+#[tauri::command]
+pub async fn update_conversation(
+    core: Core_<'_>,
+    conversation: ConversationId,
+    action: ConversationAction,
+) -> CoreResult<Option<Conversation>> {
+    core.0.update_conversation(conversation, action).await
 }
 
 #[tauri::command]

@@ -33,6 +33,10 @@ unhealthy="$("${COMPOSE[@]}" ps --format json | jq -rs '[.[] | select(.Health !=
 out="$(http GET http://caddy/_matrix/client/versions || true)"
 [ "$(status_of "$out")" = 200 ] && ok "caddy proxies /_matrix/client/versions" || bad "caddy proxy: $out"
 
+# 2b. Caddy -> Most API (the prefix /api is removed).
+out="$(http GET http://caddy/api/health || true)"
+[ "$(status_of "$out")" = 200 ] && ok "caddy proxies /api/health" || bad "caddy api proxy: $out"
+
 # 3. Bridges: registered and answering.
 running="$("${COMPOSE[@]}" ps --services --status running)"
 for name in telegram whatsapp discord slack; do

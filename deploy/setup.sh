@@ -107,6 +107,16 @@ for v in POSTGRES_PASSWORD REGISTRATION_TOKEN \
   [ -n "$(get_env "$v")" ] || set_env "$v" "$(random_secret)"
 done
 
+# Key that encrypts messenger tokens in the Most API database (32 random bytes, base64).
+if [ -z "$(get_env MOST_API_SECRET_KEY)" ]; then
+  if command -v openssl >/dev/null 2>&1; then
+    key="$(openssl rand -base64 32)"
+  else
+    key="$(head -c 32 /dev/urandom | base64)"
+  fi
+  set_env MOST_API_SECRET_KEY "$key"
+fi
+
 # Telegram bridge starts only with credentials.
 if [ -n "$(get_env TELEGRAM_API_ID)" ] && [ -n "$(get_env TELEGRAM_API_HASH)" ]; then
   case ",$(get_env COMPOSE_PROFILES)," in
@@ -190,6 +200,23 @@ done
 
 docker compose config -q
 echo "Configuration is ready."
+
+# The database of the Most API. The init script of the postgres image runs only on an empty
+# volume, so a server created before the API existed gets its role and database here.
+ensure_most_db() {
+  docker compose up -d --wait postgres >/dev/null
+  if [ -z "$(docker compose exec -T postgres psql -U postgres -tAc "select 1 from pg_roles where rolname = 'most'")" ]; then
+    docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 \
+      -c "create role most login password '${PG_MOST_PASSWORD}'"
+  else
+    docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 \
+      -c "alter role most password '${PG_MOST_PASSWORD}'"
+  fi
+  if [ -z "$(docker compose exec -T postgres psql -U postgres -tAc "select 1 from pg_database where datname = 'most'")" ]; then
+    docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c "create database most owner most"
+  fi
+}
+if [ "$START" = 1 ]; then ensure_most_db; fi
 
 if [ "$START" = 1 ]; then
   docker compose pull --ignore-buildable

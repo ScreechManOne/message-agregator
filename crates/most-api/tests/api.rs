@@ -239,6 +239,90 @@ async fn register_then_login(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn too_many_wrong_passwords_block_the_login(pool: PgPool) {
+    let app = app(pool);
+    app.register("lock@example.test").await;
+    let login = |password: &'static str| {
+        app.call(
+            "POST",
+            "/v1/auth/login",
+            None,
+            Some(json!({"email": "lock@example.test", "password": password})),
+        )
+    };
+    for _ in 0..8 {
+        assert_eq!(login("wrong password").await.0, StatusCode::UNAUTHORIZED);
+    }
+    // Even the right password waits once the limit is reached.
+    let (status, body) = login("correct horse").await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["error"]["code"], "too_many_requests");
+}
+
+#[sqlx::test]
+async fn bridges_are_made_per_user(pool: PgPool) {
+    #[derive(Debug)]
+    struct Hub(std::sync::Mutex<Vec<String>>);
+    impl most_api::matrix::UserConnectors for Hub {
+        fn services(&self) -> Vec<ServiceKind> {
+            vec![ServiceKind::Discord]
+        }
+        fn connector(&self, email: &str, service: ServiceKind) -> Option<Arc<dyn Connector>> {
+            self.0.lock().unwrap().push(email.to_owned());
+            (service == ServiceKind::Discord).then(|| Arc::new(WebConnector) as Arc<dyn Connector>)
+        }
+    }
+    let hub = Arc::new(Hub(Default::default()));
+    let state = AppState::new(
+        pool,
+        Arc::new(MemorySink::default()),
+        Connectors::new(),
+        TokenCipher::new(&[9u8; 32]),
+    )
+    .with_argon2_params(Params::new(8, 1, 1, None).unwrap())
+    .with_user_connectors(hub.clone());
+    let router = router(state);
+    let call = |method: &'static str, uri: &'static str, token: Option<String>, body: Value| {
+        let router = router.clone();
+        async move {
+            let mut req = Request::builder().method(method).uri(uri);
+            if let Some(t) = token {
+                req = req.header("authorization", format!("Bearer {t}"));
+            }
+            let res = router
+                .oneshot(
+                    req.header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = res.status();
+            let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (_, grant) = call(
+        "POST",
+        "/v1/auth/register",
+        None,
+        json!({"email": "bridge@example.test", "password": "correct horse"}),
+    )
+    .await;
+    let token = grant["token"].as_str().unwrap().to_owned();
+    let (status, services) = call("GET", "/v1/services", Some(token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(services[0]["service"], "discord");
+    assert_eq!(
+        hub.0.lock().unwrap().first().unwrap(),
+        "bridge@example.test"
+    );
+}
+
+#[sqlx::test]
 async fn wrong_password_and_unknown_email_look_the_same(pool: PgPool) {
     let app = app(pool);
     app.register("anna@example.test").await;
