@@ -7,6 +7,7 @@ pub mod commands;
 pub mod events;
 pub mod notify_rules;
 pub mod settings;
+pub mod themes;
 pub mod tray;
 pub mod updater;
 pub mod windows;
@@ -70,6 +71,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::set_shell_settings,
             commands::check_for_updates,
             commands::install_update,
+            themes::list_installed_themes,
+            themes::browse_themes,
+            themes::install_theme,
+            themes::uninstall_theme,
+            themes::theme_css,
+            themes::link_local_theme,
         ])
         .events(collect_events![events::CoreEventMsg])
 }
@@ -109,6 +116,8 @@ pub fn run() {
             app.manage(settings::SettingsStore::open(
                 config_dir.join("settings.json"),
             ));
+
+            app.manage(themes::ThemeState::new(config_dir.join("themes"))?);
 
             if updater::configured(&handle) {
                 handle.plugin(tauri_plugin_updater::Builder::new().build())?;

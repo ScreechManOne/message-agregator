@@ -18,6 +18,8 @@ import type {
   Message,
   ServiceKind,
 } from "./bindings/types";
+import { t } from "./i18n";
+import { applyThemeCss, resolveMode } from "./themeApply";
 import type { CoreClient } from "./core/client";
 
 export type Space = "inbox" | "requests" | "analytics" | "settings";
@@ -165,6 +167,25 @@ function createAppStore(core: CoreClient) {
     setThemeSignal(v);
   }
   createEffect(() => {
+    // Resolved light/dark for theme authors: `:root[data-mode="dark"]`.
+    document.documentElement.setAttribute("data-mode", resolveMode(theme()));
+  });
+  // Community theme: "" is the built-in one. A theme that fails to load falls back to it.
+  const [communityTheme, setCommunityTheme] = createSignal(load("most.communityTheme", ""));
+  async function selectCommunityTheme(id: string) {
+    try {
+      applyThemeCss(id === "" ? null : await core.themes.css(id));
+      localStorage.setItem("most.communityTheme", id);
+      setCommunityTheme(id);
+    } catch (e) {
+      applyThemeCss(null);
+      localStorage.setItem("most.communityTheme", "");
+      setCommunityTheme("");
+      const message = (e as { message?: string })?.message ?? String(e);
+      flash("error", t("themes.failed", { e: message }));
+    }
+  }
+  createEffect(() => {
     const root = document.documentElement;
     if (theme() === "system") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", theme());
@@ -189,7 +210,7 @@ function createAppStore(core: CoreClient) {
     unreadOnly, setUnreadOnly,
     messages, setMessages, loadingList, loadingChat, replyTo, setReplyTo,
     showProfile, setShowProfile, paletteOpen, setPaletteOpen, wizardOpen, setWizardOpen,
-    toast, flash, theme, setTheme,
+    toast, flash, theme, setTheme, communityTheme, selectCommunityTheme,
     listWidth, setListWidth, panelWidth, setPanelWidth, viewport,
     mobileChatOpen, setMobileChatOpen,
     isPinned, isRequest, init, refreshConversations,
@@ -210,6 +231,7 @@ export function StoreProvider(props: { core: CoreClient; children: JSX.Element }
   // eslint-disable-next-line solid/reactivity
   const store = createAppStore(props.core);
   void store.init();
+  if (store.communityTheme() !== "") void store.selectCommunityTheme(store.communityTheme());
   return <Ctx.Provider value={store}>{props.children}</Ctx.Provider>;
 }
 

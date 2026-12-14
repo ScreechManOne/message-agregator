@@ -192,6 +192,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-r
 .segmented button.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .connections { list-style: none; margin: 0; padding: 0; width: min(520px, 100%); display: flex; flex-direction: column; gap: var(--space-2); }
 .connection { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius); background: var(--bg-panel); }
+.theme-browser { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; width: min(760px, 100%); }
+.theme-browser .connections { width: 100%; }
+.theme-grid { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3); }
+.theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius); background: var(--bg-panel); }
+.theme-shot { width: 100%; aspect-ratio: 8 / 5; object-fit: cover; border-radius: var(--radius); background: var(--bg-hover); }
+.theme-local { display: flex; align-items: flex-end; gap: var(--space-3); width: min(520px, 100%); }
 .shortcuts { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--space-4); margin: 0; align-items: center; }
 .shortcuts dd { margin: 0; color: var(--text-secondary); }
 
