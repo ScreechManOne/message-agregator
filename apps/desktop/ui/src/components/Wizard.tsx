@@ -205,7 +205,14 @@ export function Wizard(props: {
     }
   }
 
-  const flows = () => (service() ? SERVICES[service()!].flows : []);
+  // The server knows which flows its bridges offer; the built-in list is the fallback.
+  const [offers] = createResource(() => props.core.listServices().catch(() => []));
+  const flowsOf = (svc: ServiceKind): { id: string; label: string }[] => {
+    const offered = offers()?.find((o) => o.service === svc)?.login_flows;
+    if (offered && offered.length > 0) return offered.map((f) => ({ id: f.id, label: f.name }));
+    return SERVICES[svc].flows.map((f) => ({ id: f.id, label: t(f.name) }));
+  };
+  const flows = () => (service() ? flowsOf(service()!) : []);
 
   return (
     <div class="wizard" role="dialog" aria-modal="true" aria-label={t("wizard.title")}>
@@ -243,7 +250,7 @@ export function Wizard(props: {
                   data-service={svc}
                   onClick={() => {
                     setService(svc);
-                    const only = SERVICES[svc].flows;
+                    const only = flowsOf(svc);
                     if (only.length === 1) void start(svc, only[0]!.id);
                   }}
                 >
@@ -262,7 +269,7 @@ export function Wizard(props: {
             <For each={flows()}>
               {(f) => (
                 <button class="btn" type="button" disabled={busy()} onClick={() => void start(service()!, f.id)}>
-                  {t(f.name)}
+                  {f.label}
                 </button>
               )}
             </For>

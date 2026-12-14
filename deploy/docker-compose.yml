@@ -27,6 +27,8 @@ services:
     depends_on:
       tuwunel:
         condition: service_healthy
+      most-api:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
       interval: 10s
@@ -155,21 +157,38 @@ services:
       EMAIL_BACKLOG: ${EMAIL_BACKLOG:-20}
       RUST_LOG: ${EMAIL_LOG:-info}
 
-  # Placeholder for package 2 (Most API). Built from the repository, started with
-  # COMPOSE_PROFILES=most once its Dockerfile exists.
+  # Most API: accounts, messenger connections, plans. Caddy serves it under /api.
   most-api:
-    profiles: [most]
     build:
       context: ..
       dockerfile: crates/most-api/Dockerfile
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgres://most:${PG_MOST_PASSWORD:-}@postgres/most
+      DATABASE_URL: postgres://most:${PG_MOST_PASSWORD:?run ./setup.sh first}@postgres/most
+      MOST_API_SECRET_KEY: ${MOST_API_SECRET_KEY:?run ./setup.sh first}
+      MOST_API_ADDR: 0.0.0.0:8080
       MATRIX_HOMESERVER: http://tuwunel:6167
-      MATRIX_DOMAIN: ${MATRIX_DOMAIN:-}
+      MATRIX_DOMAIN: ${MATRIX_DOMAIN:?run ./setup.sh first}
+      MATRIX_REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:?run ./setup.sh first}
+      MOST_BRIDGE_TELEGRAM_URL: http://mautrix-telegram:29317
+      MOST_BRIDGE_TELEGRAM_SECRET: ${TELEGRAM_PROVISIONING_SECRET:-}
+      MOST_BRIDGE_WHATSAPP_URL: http://mautrix-whatsapp:29318
+      MOST_BRIDGE_WHATSAPP_SECRET: ${WHATSAPP_PROVISIONING_SECRET:-}
+      MOST_BRIDGE_DISCORD_URL: http://mautrix-discord:29334
+      MOST_BRIDGE_DISCORD_SECRET: ${DISCORD_PROVISIONING_SECRET:-}
+      MOST_BRIDGE_SLACK_URL: http://mautrix-slack:29335
+      MOST_BRIDGE_SLACK_SECRET: ${SLACK_PROVISIONING_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
+      tuwunel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q ok <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     networks: [backend]
 
 networks:

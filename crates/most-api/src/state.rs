@@ -11,6 +11,9 @@ use most_types::UserId;
 use sqlx::PgPool;
 
 use crate::crypto::TokenCipher;
+use crate::error::ApiError;
+use crate::matrix::{MatrixAdmin, UserConnectors};
+use crate::ratelimit::LoginLimiter;
 
 /// Connectors available on this server, one per service.
 #[derive(Default)]
@@ -67,6 +70,9 @@ pub struct AppState {
     pub(crate) cipher: Arc<TokenCipher>,
     pub(crate) hasher: Arc<Argon2<'static>>,
     pub(crate) logins: Arc<Mutex<HashMap<String, PendingLogin>>>,
+    pub(crate) matrix: Option<Arc<MatrixAdmin>>,
+    pub(crate) user_connectors: Option<Arc<dyn UserConnectors>>,
+    pub(crate) limiter: Arc<LoginLimiter>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -92,7 +98,58 @@ impl AppState {
             cipher: Arc::new(cipher),
             hasher: Arc::new(Argon2::default()),
             logins: Arc::default(),
+            matrix: None,
+            user_connectors: None,
+            limiter: Arc::default(),
         }
+    }
+
+    /// Creates a Matrix user for every new account (and checks adopted ones).
+    pub fn with_matrix(mut self, matrix: MatrixAdmin) -> Self {
+        self.matrix = Some(Arc::new(matrix));
+        self
+    }
+
+    /// Adds connectors that act for one Matrix user, such as the bridges.
+    pub fn with_user_connectors(mut self, connectors: Arc<dyn UserConnectors>) -> Self {
+        self.user_connectors = Some(connectors);
+        self
+    }
+
+    /// The connector of `service` for `user`: a shared one, or one made for the user.
+    pub(crate) async fn connector_for(
+        &self,
+        user: &UserId,
+        service: ServiceKind,
+    ) -> Result<Option<Arc<dyn Connector>>, ApiError> {
+        if let Some(shared) = self.connectors.get(service) {
+            return Ok(Some(shared.clone()));
+        }
+        let Some(hub) = &self.user_connectors else {
+            return Ok(None);
+        };
+        if !hub.services().contains(&service) {
+            return Ok(None);
+        }
+        let email: String = sqlx::query_scalar("select email from users where id = $1")
+            .bind(user.as_str())
+            .fetch_one(&self.db)
+            .await?;
+        Ok(hub.connector(&email, service))
+    }
+
+    /// Every connector `user` can use, in display order.
+    pub(crate) async fn connectors_for(
+        &self,
+        user: &UserId,
+    ) -> Result<Vec<Arc<dyn Connector>>, ApiError> {
+        let mut out = Vec::new();
+        for service in ServiceKind::ALL {
+            if let Some(connector) = self.connector_for(user, service).await? {
+                out.push(connector);
+            }
+        }
+        Ok(out)
     }
 
     /// Replaces the Argon2id parameters used for **new** passwords. Existing hashes keep

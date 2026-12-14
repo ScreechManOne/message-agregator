@@ -21,6 +21,11 @@
 		reverse_proxy most-email-bridge:29336
 	}
 
+	# Most API (accounts and messenger connections). The prefix is removed before proxying.
+	handle_path /api/* {
+		reverse_proxy most-api:8080
+	}
+
 	# Delegation for clients that look for the homeserver by domain.
 	handle /.well-known/matrix/client {
 		header Content-Type application/json

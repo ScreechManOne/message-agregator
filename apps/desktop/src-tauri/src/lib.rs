@@ -15,7 +15,8 @@ pub mod windows;
 use std::sync::Arc;
 
 use most_core::Core;
-use most_core::api::StubCore;
+use most_core::api::{CoreApi, StubCore};
+use most_core::{CoreConfig, MatrixCore};
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_specta::{Builder, collect_commands, collect_events};
@@ -38,9 +39,23 @@ fn build_core() -> Core {
     core
 }
 
-/// The core behind every command. Wave 2 replaces this one line with the real core.
-fn build_core_api() -> Arc<dyn most_core::api::CoreApi> {
-    Arc::new(StubCore::new())
+/// Whether to run on the fake data of `StubCore` instead of the server: the `stub-core`
+/// feature (screenshots, UI work) or `MOST_STUB_CORE=1` in the environment.
+fn stub_mode() -> bool {
+    cfg!(feature = "stub-core") || std::env::var("MOST_STUB_CORE").is_ok_and(|v| v == "1")
+}
+
+/// The core behind every command: `MatrixCore` talking to the Most server, with its data in
+/// the app data folder (the media asset protocol only serves `$APPDATA/media/**`).
+fn build_core_api(app: &tauri::AppHandle) -> Result<Arc<dyn CoreApi>, Box<dyn std::error::Error>> {
+    if stub_mode() {
+        return Ok(Arc::new(StubCore::new()));
+    }
+    let mut config = CoreConfig::new(app.path().app_data_dir()?);
+    if let Ok(downloads) = app.path().download_dir() {
+        config.export_dir = downloads;
+    }
+    Ok(Arc::new(MatrixCore::new(config)))
 }
 
 /// Commands and events exposed to TypeScript. Also used to generate the bindings.
@@ -48,7 +63,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::app_info,
+            commands::default_server_url,
             commands::login_server,
+            commands::register_server,
+            commands::current_session,
+            commands::logout_server,
+            commands::list_services,
+            commands::update_conversation,
             commands::list_conversations,
             commands::get_timeline,
             commands::send_message,
@@ -86,8 +107,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
 /// Starts the desktop app.
 pub fn run() {
     let specta = specta_builder();
-    let core_api = build_core_api();
-    let pump_core = Arc::clone(&core_api);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -108,11 +127,13 @@ pub fn run() {
                 .build(),
         )
         .manage(build_core())
-        .manage(AppCore(core_api))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app)?;
             let handle = app.handle().clone();
+
+            let core_api = build_core_api(&handle)?;
+            app.manage(AppCore(Arc::clone(&core_api)));
 
             let config_dir = app.path().app_config_dir()?;
             app.manage(settings::SettingsStore::open(
@@ -136,7 +157,7 @@ pub fn run() {
             {
                 let _ = window.hide();
             }
-            events::spawn(handle, pump_core);
+            events::spawn(handle, core_api);
             Ok(())
         })
         .on_window_event(|window, event| {

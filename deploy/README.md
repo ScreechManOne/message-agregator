@@ -9,7 +9,7 @@
 | `postgres` | Базы мостов и Мост-API. Только во внутренней сети, наружу не опубликован. |
 | `mautrix-telegram`, `mautrix-whatsapp`, `mautrix-discord`, `mautrix-slack` | Мосты mautrix (Telegram, WhatsApp, Slack на bridgev2, Discord на прежнем формате), подключены к Tuwunel как application services. Это отдельные Docker-образы, их код сюда не копируется. |
 | `most-email-bridge` | Почтовый мост (Matrix application service, крейт `most-email-bridge`). Письма ящиков превращаются в комнаты: одна ветка переписки, одна комната. Образ собирается из этого репозитория при первом запуске `setup.sh`. |
-| `most-api` | Мост-API. Включается профилем `most`, когда появится его Dockerfile (пакет 2). |
+| `most-api` | Мост-API: аккаунты, подключение мессенджеров (через мосты), планы. Собирается из исходников (`crates/most-api/Dockerfile`), Caddy отдаёт его по `/api`. При регистрации создаёт Matrix-пользователя по токену регистрации. Ключ шифрования `MOST_API_SECRET_KEY` создаёт `setup.sh`, его нельзя терять. |
 
 Сети: `frontend` (только Caddy), `backend` (внутренняя, без выхода в интернет: Tuwunel, PostgreSQL, мосты, Caddy), `egress` (выход в интернет, нужен только мостам и почтовому коннектору).
 

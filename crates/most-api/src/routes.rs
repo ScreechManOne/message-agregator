@@ -20,7 +20,7 @@
 use std::time::Instant;
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use most_analytics::{Event, EventKind};
@@ -95,7 +95,7 @@ async fn register(
 ) -> Result<(StatusCode, Json<Grant>), ApiError> {
     let email = normalize_email(&body.email)?;
     check_password(&body.password)?;
-    let hash = hash_password(state.hasher.clone(), body.password).await?;
+    let hash = hash_password(state.hasher.clone(), body.password.clone()).await?;
     let id = new_id("usr")?;
     let inserted = sqlx::query(
         "insert into users (id, email, password_hash, created_at_ms) values ($1, $2, $3, $4)",
@@ -112,6 +112,17 @@ async fn register(
             return Err(ApiError::EmailTaken);
         }
         Err(e) => return Err(e.into()),
+    }
+    // The Matrix user is made after the row, so a taken email never leaves a Matrix user
+    // behind; if Matrix refuses, the row goes away again.
+    if let Some(matrix) = &state.matrix
+        && let Err(error) = matrix.ensure_user(&email, &body.password).await
+    {
+        let _ = sqlx::query("delete from users where id = $1")
+            .bind(&id)
+            .execute(&state.db)
+            .await;
+        return Err(error);
     }
     let user = most_types::UserId::new(&id);
     let (session_id, token) =
@@ -130,19 +141,40 @@ async fn register(
     ))
 }
 
+/// Address of the client: Caddy puts it into `X-Forwarded-For`.
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next_back())
+        .map_or_else(|| "unknown".to_owned(), |v| v.trim().to_owned())
+}
+
 async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<Credentials>,
 ) -> Result<Json<Grant>, ApiError> {
     let email = body.email.trim().to_lowercase();
+    let keys = [
+        format!("email:{email}"),
+        format!("ip:{}", client_ip(&headers)),
+    ];
+    if let Some(wait) = keys.iter().find_map(|k| state.limiter.blocked(k)) {
+        return Err(ApiError::TooManyRequests(wait));
+    }
     let row = sqlx::query("select id, password_hash, plan from users where email = $1")
         .bind(&email)
         .fetch_optional(&state.db)
         .await?;
     let stored = row.as_ref().map(|r| r.get::<String, _>("password_hash"));
     if !verify_password(state.hasher.clone(), stored, body.password).await? {
+        for key in &keys {
+            state.limiter.fail(key);
+        }
         return Err(ApiError::InvalidCredentials);
     }
+    state.limiter.clear(&keys[0]);
     let row = row.ok_or(ApiError::InvalidCredentials)?;
     let id: String = row.get("id");
     let user = most_types::UserId::new(&id);
@@ -257,7 +289,8 @@ async fn list_services(
 ) -> Result<Json<Vec<ServiceInfo>>, ApiError> {
     Ok(Json(
         state
-            .connectors
+            .connectors_for(&auth.user)
+            .await?
             .iter()
             .map(|c| ServiceInfo {
                 service: c.service(),
@@ -276,7 +309,7 @@ async fn list_connections(
 ) -> Result<Json<Vec<ConnectedAccount>>, ApiError> {
     let mut accounts = connections::list(&state.db, &auth.user).await?;
     for account in &mut accounts {
-        let Some(connector) = state.connectors.get(account.service) else {
+        let Some(connector) = state.connector_for(&auth.user, account.service).await? else {
             continue;
         };
         if let Some(live) = connector.state(&account.id).await
@@ -310,10 +343,9 @@ async fn start_login(
         return Err(ApiError::PlanRequired);
     }
     let connector = state
-        .connectors
-        .get(body.service)
-        .ok_or(ApiError::NotFound)?
-        .clone();
+        .connector_for(&auth.user, body.service)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     let session = connector.start_login(&FlowId::new(body.flow)).await?;
     {
         let mut logins = state
@@ -366,10 +398,9 @@ async fn submit_step(
         },
     ))?;
     let connector = state
-        .connectors
-        .get(pending.service)
-        .ok_or(ApiError::NotFound)?
-        .clone();
+        .connector_for(&auth.user, pending.service)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     let login_id = LoginId::new(login.clone());
     let result = connector.submit_step(&login_id, body.input).await;
     // A wrong value can be corrected on the same login; every other outcome ends it.
@@ -442,7 +473,7 @@ async fn disconnect(
     let account = connections::get(&state.db, &auth.user, &account_id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    if let Some(connector) = state.connectors.get(account.service) {
+    if let Some(connector) = state.connector_for(&auth.user, account.service).await? {
         match connector.disconnect(&account_id).await {
             // The connector already forgot it: still remove our side.
             Ok(()) | Err(most_connector::ConnectorError::UnknownAccount { .. }) => {}

@@ -224,6 +224,36 @@ export function createMockCore(now: number = Date.now()): CoreClient {
 
   return {
     themes: createMockThemes(),
+    async defaultServerUrl() {
+      return "https://most.example.org";
+    },
+    async currentSession() {
+      return { user: "u1", display_name: "demo", server_url: "https://most.example.org" };
+    },
+    async registerServer(login) {
+      if (!login.password) throw { code: "invalid_input", message: "Введите пароль" };
+      return { user: "u1", display_name: login.email.split("@")[0] ?? "user", server_url: login.server_url };
+    },
+    async logoutServer() {},
+    async listServices() {
+      return [];
+    },
+    async updateConversation(conversation, action) {
+      const c = conversations.find((x) => x.id === conversation);
+      if (!c) throw { code: "not_found", message: "Чат не найден" };
+      const set = (id: string, on: boolean) => {
+        c.folders = c.folders.filter((f) => f !== id);
+        if (on) c.folders.push(id);
+      };
+      switch (action.type) {
+        case "pin": c.pinned = action.pinned; break;
+        case "archive": set("archived", action.archived); break;
+        case "snooze": set("snoozed", action.until !== null); break;
+        case "accept": c.is_request = false; break;
+        case "decline": conversations.splice(conversations.indexOf(c), 1); return null;
+      }
+      return { ...c };
+    },
     async loginServer(login) {
       if (!login.password) throw { code: "invalid_input", message: "Введите пароль" };
       return { user: "u1", display_name: login.email.split("@")[0] ?? "user", server_url: login.server_url };

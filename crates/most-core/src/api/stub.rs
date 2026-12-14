@@ -17,8 +17,8 @@ use most_types::{
 use tokio::sync::broadcast;
 
 use super::{
-    CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult, EventReceiver, MediaFile,
-    MediaVariant, ServerLogin, SessionInfo,
+    ARCHIVED_FOLDER, ConversationAction, CoreApi, CoreError, CoreErrorCode, CoreEvent, CoreResult,
+    EventReceiver, MediaFile, MediaVariant, SNOOZED_FOLDER, ServerLogin, ServiceOffer, SessionInfo,
 };
 
 const MINUTE: i64 = 60_000;
@@ -472,6 +472,78 @@ impl CoreApi for StubCore {
             None => {}
         }
         Ok(())
+    }
+
+    async fn current_session(&self) -> CoreResult<Option<SessionInfo>> {
+        // The stub is always signed in, so the interface opens straight into the demo data.
+        Ok(Some(self.lock()?.session.clone().unwrap_or(SessionInfo {
+            user: UserId::new("@demo:stub.invalid"),
+            display_name: "Demo".into(),
+            server_url: "https://stub.invalid".into(),
+        })))
+    }
+
+    async fn logout_server(&self) -> CoreResult<()> {
+        self.lock()?.session = None;
+        Ok(())
+    }
+
+    async fn list_services(&self) -> CoreResult<Vec<ServiceOffer>> {
+        Ok(ServiceKind::ALL
+            .into_iter()
+            .filter_map(|service| self.connectors.get(&service))
+            .map(|c| ServiceOffer {
+                service: c.service(),
+                allowed: true,
+                capabilities: c.capabilities(),
+                login_flows: c.login_flows(),
+            })
+            .collect())
+    }
+
+    async fn update_conversation(
+        &self,
+        conversation: ConversationId,
+        action: ConversationAction,
+    ) -> CoreResult<Option<Conversation>> {
+        let updated = {
+            let mut state = self.lock()?;
+            let index = state
+                .conversations
+                .iter()
+                .position(|c| c.id == conversation)
+                .ok_or_else(|| CoreError::not_found(format!("conversation {conversation}")))?;
+            if action == ConversationAction::Decline {
+                state.conversations.remove(index);
+                None
+            } else {
+                let c = &mut state.conversations[index];
+                let mut set_folder = |id: &str, on: bool| {
+                    c.folders.retain(|f| f.as_str() != id);
+                    if on {
+                        c.folders.push(most_types::FolderId::new(id));
+                    }
+                };
+                match action {
+                    ConversationAction::Pin { pinned } => c.pinned = pinned,
+                    ConversationAction::Archive { archived } => {
+                        set_folder(ARCHIVED_FOLDER, archived);
+                    }
+                    ConversationAction::Snooze { until } => {
+                        set_folder(SNOOZED_FOLDER, until.is_some());
+                    }
+                    ConversationAction::Accept => c.is_request = false,
+                    ConversationAction::Decline => {}
+                }
+                Some(c.clone())
+            }
+        };
+        if let Some(conversation) = &updated {
+            self.emit(CoreEvent::ConversationUpdated {
+                conversation: conversation.clone(),
+            });
+        }
+        Ok(updated)
     }
 
     async fn mark_read(&self, conversation: ConversationId, up_to: MessageId) -> CoreResult<()> {

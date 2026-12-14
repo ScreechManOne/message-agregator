@@ -19,6 +19,7 @@ pub mod folders;
 pub mod matrix_core;
 pub mod media;
 pub mod search;
+pub mod services;
 pub mod store;
 pub mod sync;
 pub mod timeline;

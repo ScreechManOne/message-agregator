@@ -12,7 +12,18 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	/** Facts about the app (name, version). */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 * Server address of this build (`MOST_SERVER_URL` at build time). The interface never shows
+	 * it. Debug builds also read it from the environment, for development and tests. Empty when
+	 * the build has none.
+	 */
+	defaultServerUrl: (options?: InvokeOptions) => __TAURI_INVOKE<string>("default_server_url", undefined, options),
 	loginServer: (login: ServerLogin, options?: InvokeOptions) => __TAURI_INVOKE<SessionInfo>("login_server", { login }, options),
+	registerServer: (login: ServerLogin, options?: InvokeOptions) => __TAURI_INVOKE<SessionInfo>("register_server", { login }, options),
+	currentSession: (options?: InvokeOptions) => __TAURI_INVOKE<SessionInfo | null>("current_session", undefined, options),
+	logoutServer: (options?: InvokeOptions) => __TAURI_INVOKE<null>("logout_server", undefined, options),
+	listServices: (options?: InvokeOptions) => __TAURI_INVOKE<ServiceOffer_Serialize[]>("list_services", undefined, options),
+	updateConversation: (conversation: ConversationId, action: ConversationAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Conversation_Serialize | null>("update_conversation", { conversation, action }, options),
 	listConversations: (filter: ConversationFilter_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Conversation_Serialize[]>("list_conversations", { filter }, options),
 	getTimeline: (conversation: ConversationId, before: MessageId | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<TimelinePage_Serialize>("get_timeline", { conversation, before, limit }, options),
 	sendMessage: (conversation: ConversationId, message: OutgoingMessage_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Message_Serialize>("send_message", { conversation, message }, options),
@@ -172,6 +183,57 @@ export type Attachment_Serialize = {
 	duration_ms: number | null,
 };
 
+/**  What a network supports. Everything is off by default. */
+export type Capabilities = Capabilities_Serialize | Capabilities_Deserialize;
+
+/**  What a network supports. Everything is off by default. */
+export type Capabilities_Deserialize = {
+	/**  Messages can be edited. */
+	edit: boolean,
+	/**  Messages can be deleted. */
+	delete: boolean,
+	/**  Reactions are supported. */
+	reactions: boolean,
+	/**  Replies to a specific message are supported. */
+	replies: boolean,
+	/**  Threads are supported. */
+	threads: boolean,
+	/**  Read receipts are supported. */
+	read_receipts: boolean,
+	/**  Typing indicators are supported. */
+	typing: boolean,
+	/**  Voice messages are supported. */
+	voice: boolean,
+	/**  Calls are supported (at least a notice about an incoming call). */
+	calls: boolean,
+	/**  Largest attachment in bytes, `None` when attachments are not supported. */
+	max_file_size?: number | null,
+};
+
+/**  What a network supports. Everything is off by default. */
+export type Capabilities_Serialize = {
+	/**  Messages can be edited. */
+	edit: boolean,
+	/**  Messages can be deleted. */
+	delete: boolean,
+	/**  Reactions are supported. */
+	reactions: boolean,
+	/**  Replies to a specific message are supported. */
+	replies: boolean,
+	/**  Threads are supported. */
+	threads: boolean,
+	/**  Read receipts are supported. */
+	read_receipts: boolean,
+	/**  Typing indicators are supported. */
+	typing: boolean,
+	/**  Voice messages are supported. */
+	voice: boolean,
+	/**  Calls are supported (at least a notice about an incoming call). */
+	calls: boolean,
+	/**  Largest attachment in bytes, `None` when attachments are not supported. */
+	max_file_size: number | null,
+};
+
 /**  A line of the theme browser. */
 export type CatalogItem = CatalogItem_Serialize | CatalogItem_Deserialize;
 
@@ -264,6 +326,59 @@ export type Contact_Serialize = {
 
 /**  A conversation in the unified inbox, always tied to one service and one account. */
 export type Conversation = Conversation_Serialize | Conversation_Deserialize;
+
+/**  What the user does with a conversation in the list. */
+export type ConversationAction = ConversationAction_Serialize | ConversationAction_Deserialize;
+
+/**  What the user does with a conversation in the list. */
+export type ConversationAction_Deserialize = 
+/**  Pins or unpins the conversation. */
+{ type: "pin"; 
+/**  New state. */
+pinned: boolean } | 
+/**
+ *  Moves the conversation to the archive or back. Archived conversations carry the
+ *  `archived` folder id.
+ */
+{ type: "archive"; 
+/**  New state. */
+archived: boolean } | 
+/**
+ *  Hides the conversation until the time (`None` ends the snooze). Snoozed conversations
+ *  carry the `snoozed` folder id until the time comes.
+ */
+{ type: "snooze"; 
+/**  When the conversation comes back. */
+until?: TimestampMs | null } | 
+/**  Accepts a request: joins the conversation. */
+{ type: "accept" } | 
+/**  Declines a request: leaves the conversation, it disappears from the list. */
+{ type: "decline" };
+
+/**  What the user does with a conversation in the list. */
+export type ConversationAction_Serialize = 
+/**  Pins or unpins the conversation. */
+{ type: "pin"; 
+/**  New state. */
+pinned: boolean } | 
+/**
+ *  Moves the conversation to the archive or back. Archived conversations carry the
+ *  `archived` folder id.
+ */
+{ type: "archive"; 
+/**  New state. */
+archived: boolean } | 
+/**
+ *  Hides the conversation until the time (`None` ends the snooze). Snoozed conversations
+ *  carry the `snoozed` folder id until the time comes.
+ */
+{ type: "snooze"; 
+/**  When the conversation comes back. */
+until: TimestampMs | null } | 
+/**  Accepts a request: joins the conversation. */
+{ type: "accept" } | 
+/**  Declines a request: leaves the conversation, it disappears from the list. */
+{ type: "decline" };
 
 /**  Filter for `list_conversations`. Empty fields mean "no restriction". */
 export type ConversationFilter = ConversationFilter_Serialize | ConversationFilter_Deserialize;
@@ -695,6 +810,16 @@ export type InstalledTheme_Serialize = {
 	manifest: ThemeManifest_Serialize,
 	/**  Origin. */
 	source: ThemeSource_Serialize,
+};
+
+/**  A way to log in to a service, offered to the user in the wizard. */
+export type LoginFlow = {
+	/**  Flow identifier. */
+	id: FlowId,
+	/**  Short name, for example "QR code". */
+	name: string,
+	/**  One-line explanation. */
+	description: string,
 };
 
 /**  Identifier of a login in progress, issued by [`Connector::start_login`](crate::Connector::start_login). */
@@ -1281,6 +1406,33 @@ export type ServiceKind =
 "shared_inbox" | 
 /**  MAX for business (reserved). */
 "max_business";
+
+/**  A messenger the server can connect, with the ways to log in to it. */
+export type ServiceOffer = ServiceOffer_Serialize | ServiceOffer_Deserialize;
+
+/**  A messenger the server can connect, with the ways to log in to it. */
+export type ServiceOffer_Deserialize = {
+	/**  The service. */
+	service: ServiceKind,
+	/**  Whether the user's plan includes it. */
+	allowed: boolean,
+	/**  What the service supports. */
+	capabilities: Capabilities_Deserialize,
+	/**  Login flows in display order. */
+	login_flows: LoginFlow[],
+};
+
+/**  A messenger the server can connect, with the ways to log in to it. */
+export type ServiceOffer_Serialize = {
+	/**  The service. */
+	service: ServiceKind,
+	/**  Whether the user's plan includes it. */
+	allowed: boolean,
+	/**  What the service supports. */
+	capabilities: Capabilities_Serialize,
+	/**  Login flows in display order. */
+	login_flows: LoginFlow[],
+};
 
 /**  Rule for one service. */
 export type ServiceRule = {

@@ -120,12 +120,15 @@ pub async fn conversation_of(room: &Room, cache: &BridgeCache) -> Conversation {
     let unread = room
         .num_unread_messages()
         .max(room.num_unread_notifications()) as u32;
-    let pinned = room
-        .tags()
-        .await
-        .ok()
-        .flatten()
-        .is_some_and(|tags| tags.contains_key(&TagName::Favorite));
+    let tags = room.tags().await.ok().flatten();
+    let has_tag = |name: &TagName| tags.as_ref().is_some_and(|t| t.contains_key(name));
+    let pinned = has_tag(&TagName::Favorite);
+    // Archive is the low-priority tag; the app shows it as the `archived` folder.
+    let folders = if has_tag(&TagName::LowPriority) {
+        vec![most_types::FolderId::new(crate::api::ARCHIVED_FOLDER)]
+    } else {
+        Vec::new()
+    };
 
     Conversation {
         id: ConversationId::new(room.room_id().as_str()),
@@ -139,7 +142,7 @@ pub async fn conversation_of(room: &Room, cache: &BridgeCache) -> Conversation {
         unread_count: unread,
         pinned,
         is_request: room.state() == RoomState::Invited,
-        folders: Vec::new(),
+        folders,
     }
 }
 

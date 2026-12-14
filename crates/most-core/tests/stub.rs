@@ -298,3 +298,41 @@ async fn core_api_is_object_safe() {
     let c: Box<dyn CoreApi> = Box::new(core());
     assert!(!c.list_accounts().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn conversation_actions_change_the_list() {
+    use most_core::api::{ARCHIVED_FOLDER, ConversationAction};
+    let c = core();
+    let all = c
+        .list_conversations(ConversationFilter::default())
+        .await
+        .unwrap();
+    let id = all[0].id.clone();
+    let pinned = c
+        .update_conversation(id.clone(), ConversationAction::Pin { pinned: true })
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(pinned.pinned);
+    let archived = c
+        .update_conversation(id.clone(), ConversationAction::Archive { archived: true })
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        archived
+            .folders
+            .iter()
+            .any(|f| f.as_str() == ARCHIVED_FOLDER)
+    );
+    let gone = c
+        .update_conversation(id.clone(), ConversationAction::Decline)
+        .await
+        .unwrap();
+    assert!(gone.is_none());
+    let err = c
+        .update_conversation(id, ConversationAction::Accept)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, CoreErrorCode::NotFound);
+}
